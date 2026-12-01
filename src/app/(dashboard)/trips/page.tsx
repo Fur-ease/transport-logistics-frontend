@@ -322,7 +322,7 @@ export default function TripsPage() {
           type: 'container_interchange',
           document_number: eirNumber.trim(),
           issued_date: formData.start_date,
-          container_number: eirContainerNumber.trim() ? normalizeContainerNumber(eirContainerNumber) : undefined,
+          container_number: eirContainerNumber.trim() || undefined,
           container_size: eirSize,
           container_type: eirType,
           seal_number: eirSeal.trim() || undefined,
@@ -1131,45 +1131,24 @@ export default function TripsPage() {
 
                     <div>
                       <div className="flex items-center justify-between mb-0.5">
-                        <label className="text-[11px] font-medium text-foreground">Container Number (ISO 6346)</label>
-                        {isoStatus && (
-                          <span
-                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${isoStatus.isValid
-                              ? 'bg-success/15 text-success'
-                              : 'bg-warning/15 text-warning'
-                              }`}
-                          >
-                            {isoStatus.isValid ? 'ISO Valid ✓' : `Check digit mismatch (expected ${isoStatus.expectedCheckDigit})`}
+                        <label className="text-[11px] font-medium text-foreground">Container Number</label>
+                        {isoStatus?.isValid && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-success/15 text-success">
+                            ISO 6346 ✓
                           </span>
                         )}
                       </div>
                       <Input
-                        placeholder="e.g. MSCU1234566"
+                        placeholder="e.g. MSCU1234566 or any container #"
+                        maxLength={30}
                         value={eirContainerNumber}
                         onChange={(e) => setEirContainerNumber(e.target.value.toUpperCase())}
                         className="h-8 text-xs font-mono uppercase"
                       />
-                      {isoStatus && !isoStatus.isValid && (
-                        <div className="mt-1.5 p-2 rounded bg-warning/10 border border-warning/20 text-[11px] text-warning space-y-1">
-                          <p>{isoStatus.message}</p>
-                          <label className="flex items-center gap-1.5 cursor-pointer text-foreground font-medium">
-                            <input
-                              type="checkbox"
-                              checked={eirIsoOverride}
-                              onChange={(e) => setEirIsoOverride(e.target.checked)}
-                              className="rounded border-input text-primary focus:ring-primary"
-                            />
-                            <span>Override ISO check digit with justification note</span>
-                          </label>
-                          {eirIsoOverride && (
-                            <Input
-                              placeholder="Reason (e.g. Discrepancy on shipping line EIR paper copy)"
-                              value={eirIsoReason}
-                              onChange={(e) => setEirIsoReason(e.target.value)}
-                              className="h-7 text-[11px] bg-background mt-1"
-                            />
-                          )}
-                        </div>
+                      {isoStatus && !isoStatus.isValid && isoStatus.expectedCheckDigit !== undefined && (
+                        <p className="mt-1 text-[11px] text-muted-foreground">
+                          Note: ISO 6346 check digit would be {isoStatus.expectedCheckDigit} (optional — you can still save as entered).
+                        </p>
                       )}
                     </div>
 

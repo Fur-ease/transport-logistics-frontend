@@ -1465,9 +1465,11 @@ export default function TripDetailPage() {
                         Container Number
                       </label>
                       <Input
-                        placeholder="e.g. MSCU 123456-6"
+                        placeholder="e.g. MSCU 123456-6 or any container #"
+                        maxLength={30}
                         value={containerNumber}
-                        onChange={(e) => setContainerNumber(e.target.value)}
+                        onChange={(e) => setContainerNumber(e.target.value.toUpperCase())}
+                        className="font-mono uppercase"
                       />
                     </div>
 
