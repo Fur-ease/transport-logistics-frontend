@@ -568,10 +568,10 @@ export default function MissingEntriesPage() {
                         {/* Truck & Driver */}
                         <td className="py-3 px-3">
                           <div className="font-mono font-semibold text-foreground">
-                            {issue.truck?.reg_number || 'â€”'}
+                            {issue.truck?.reg_number || '—'}
                           </div>
                           <div className="text-[11px] text-muted-foreground">
-                            {issue.driver?.name || 'â€”'}
+                            {issue.driver?.name || '—'}
                           </div>
                         </td>
 

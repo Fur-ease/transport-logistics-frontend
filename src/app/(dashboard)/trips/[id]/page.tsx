@@ -1135,7 +1135,7 @@ export default function TripDetailPage() {
                   )}
                 </CardTitle>
                 <CardDescription>
-                  Settlement trail: advance given â†’ accepted expenses â†’ returned balance
+                  Settlement trail: advance given → accepted expenses → returned balance
                 </CardDescription>
               </CardHeader>
               <CardContent className="p-5 text-xs space-y-3">
@@ -1829,7 +1829,7 @@ export default function TripDetailPage() {
                   ?.filter((t) => t.id !== Number(tripId))
                   ?.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.reference} â€” {t.origin} to {t.destination} ({t.truck?.reg_number})
+                      {t.reference} — {t.origin} to {t.destination} ({t.truck?.reg_number})
                     </option>
                   ))}
               </select>

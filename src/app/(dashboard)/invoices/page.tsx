@@ -313,7 +313,7 @@ export default function InvoicesPage() {
                       {inv.customer?.id && <Link href={`/customers`} className="ml-1 text-[11px] text-muted-foreground hover:text-primary">(view)</Link>}
                     </td>
                     <td className="py-3.5 px-4 font-mono text-xs">
-                      {inv.trip ? <Link href={`/trips/${inv.trip.id}`} className="hover:underline text-foreground">{inv.trip.reference}</Link> : 'â€”'}
+                      {inv.trip ? <Link href={`/trips/${inv.trip.id}`} className="hover:underline text-foreground">{inv.trip.reference}</Link> : '—'}
                     </td>
                     <td className="py-3.5 px-4 text-right"><MoneyText amount={inv.amount} size="base" /></td>
                     <td className="py-3.5 px-4 text-right"><span className="font-mono text-xs tabular-nums text-success font-medium">{formatKES(inv.total_paid)}</span></td>
@@ -346,7 +346,7 @@ export default function InvoicesPage() {
 
       {data && data.total > 0 && (
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-1">
-          <p className="text-xs text-muted-foreground">Showing <span className="font-semibold text-foreground">{data.from ?? 0}</span>â€“<span className="font-semibold text-foreground">{data.to ?? 0}</span> of <span className="font-semibold text-foreground">{data.total}</span> invoices</p>
+          <p className="text-xs text-muted-foreground">Showing <span className="font-semibold text-foreground">{data.from ?? 0}</span>–<span className="font-semibold text-foreground">{data.to ?? 0}</span> of <span className="font-semibold text-foreground">{data.total}</span> invoices</p>
           <div className="flex items-center gap-2">
             <label className="text-xs text-muted-foreground">Rows</label>
             <select value={perPage} onChange={e => setPerPage(Number(e.target.value))} className="h-8 px-2 rounded-lg border border-input bg-card text-xs">{[10,15,25,50,100].map(n => <option key={n} value={n}>{n}</option>)}</select>

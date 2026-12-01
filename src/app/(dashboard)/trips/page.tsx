@@ -774,7 +774,7 @@ export default function TripsPage() {
                     </div>
                   </td>
                   <td className="py-3.5 px-4">
-                    <p className="font-semibold text-foreground">{trip.origin} â†’ {trip.destination}</p>
+                    <p className="font-semibold text-foreground">{trip.origin} → {trip.destination}</p>
                     <p className="text-xs text-muted-foreground whitespace-nowrap">
                       {formatDate(trip.start_date)} {trip.end_date ? `to ${formatDate(trip.end_date)}` : '• Ongoing'}
                     </p>
@@ -837,7 +837,7 @@ export default function TripsPage() {
       {data && data.total > 0 && (
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-1">
           <p className="text-xs text-muted-foreground">
-            Showing <span className="font-semibold text-foreground">{data.from ?? 0}</span>â€“
+            Showing <span className="font-semibold text-foreground">{data.from ?? 0}</span>–
             <span className="font-semibold text-foreground">{data.to ?? 0}</span> of{' '}
             <span className="font-semibold text-foreground">{totalTrips}</span> trips
           </p>
@@ -903,8 +903,8 @@ export default function TripsPage() {
                 <option value="">-- Select fleet vehicle --</option>
                 {truckOptions.map(({ truck: t, disabled, reason, note }) => (
                   <option key={t.id} value={t.id} disabled={disabled}>
-                    {t.reg_number} â€” {t.make} {t.model}
-                    {disabled ? ` â€” ${reason}` : note ? ` â€” ${note}` : ` (${t.status})`}
+                    {t.reg_number} — {t.make} {t.model}
+                    {disabled ? ` — ${reason}` : note ? ` — ${note}` : ` (${t.status})`}
                   </option>
                 ))}
               </select>

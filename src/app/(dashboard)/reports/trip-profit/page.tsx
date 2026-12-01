@@ -493,7 +493,7 @@ export default function TripProfitSheetPage() {
               ? '...'
               : summary?.margin_pct !== null && summary?.margin_pct !== undefined
               ? `${summary.margin_pct.toFixed(1)}%`
-              : 'â€”'
+              : '—'
           }
           valueClassName={
             (summary?.margin_pct || 0) < 0 ? 'text-destructive font-bold' : 'text-foreground font-bold'
@@ -613,7 +613,7 @@ export default function TripProfitSheetPage() {
                         {formatKES(ts.contribution)}
                       </td>
                       <td className="py-2 px-3 text-right tabular-nums font-medium">
-                        {ts.margin_pct !== null ? `${ts.margin_pct.toFixed(1)}%` : 'â€”'}
+                        {ts.margin_pct !== null ? `${ts.margin_pct.toFixed(1)}%` : '—'}
                       </td>
                       <td className="py-2 px-3 text-right tabular-nums font-semibold">
                         {formatKES(ts.contribution_per_trip)}
@@ -856,7 +856,7 @@ export default function TripProfitSheetPage() {
                         )}
                       </td>
                       <td className="py-2.5 px-3 text-right tabular-nums font-semibold">
-                        {row.margin_pct !== null ? `${row.margin_pct.toFixed(1)}%` : 'â€”'}
+                        {row.margin_pct !== null ? `${row.margin_pct.toFixed(1)}%` : '—'}
                       </td>
                     </tr>
                   ))
@@ -902,7 +902,7 @@ export default function TripProfitSheetPage() {
                       {formatKES(summary.contribution)}
                     </td>
                     <td className="py-3 px-3 text-right tabular-nums text-xs font-mono">
-                      {summary.margin_pct !== null ? `${summary.margin_pct.toFixed(1)}%` : 'â€”'}
+                      {summary.margin_pct !== null ? `${summary.margin_pct.toFixed(1)}%` : '—'}
                     </td>
                   </tr>
                 </tfoot>

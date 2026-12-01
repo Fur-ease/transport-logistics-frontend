@@ -183,7 +183,7 @@ export default function DriverMobileViewPage() {
               <StatusBadge status={activeTrip.status} />
             </div>
             <CardTitle className="text-base mt-1">
-              {activeTrip.origin} â†’ {activeTrip.destination}
+              {activeTrip.origin} → {activeTrip.destination}
             </CardTitle>
             <CardDescription className="text-xs">
               Truck: <span className="font-mono font-bold text-foreground">{activeTrip.truck?.reg_number}</span> • Cargo: {activeTrip.cargo_description}
@@ -230,7 +230,7 @@ export default function DriverMobileViewPage() {
             >
               <div>
                 <p className="font-mono font-bold text-primary">{t.reference}</p>
-                <p className="font-medium text-foreground text-xs mt-0.5">{t.origin} â†’ {t.destination}</p>
+                <p className="font-medium text-foreground text-xs mt-0.5">{t.origin} → {t.destination}</p>
                 <p className="text-[11px] text-muted-foreground">{formatDate(t.start_date)}</p>
               </div>
               <div className="text-right space-y-1">
@@ -272,7 +272,7 @@ export default function DriverMobileViewPage() {
               >
                 {trips.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.reference} â€” {t.origin} to {t.destination} ({t.status})
+                    {t.reference} — {t.origin} to {t.destination} ({t.status})
                   </option>
                 ))}
               </select>

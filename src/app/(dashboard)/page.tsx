@@ -175,8 +175,8 @@ export default function DashboardPage() {
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-60" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-success" />
           </span>
-          Live financials Â· auto-refresh every 15s
-          {dataUpdatedAt ? ` Â· updated ${new Date(dataUpdatedAt).toLocaleTimeString()}` : ''}
+          Live financials · auto-refresh every 15s
+          {dataUpdatedAt ? ` · updated ${new Date(dataUpdatedAt).toLocaleTimeString()}` : ''}
         </span>
         <Button
           variant="ghost"
@@ -396,7 +396,7 @@ export default function DashboardPage() {
               <TrendingUp className="h-4 w-4" />
               <span>Top Trucks by Contribution</span>
             </CardTitle>
-            <CardDescription>Highest contribution (net revenue âˆ’ approved direct costs) in period</CardDescription>
+            <CardDescription>Highest contribution (net revenue − approved direct costs) in period</CardDescription>
           </CardHeader>
           <CardContent className="p-0">
             <div className="divide-y divide-border max-h-80 overflow-auto">
@@ -410,7 +410,7 @@ export default function DashboardPage() {
                       <Link href={`/trucks/${truck.truck_id}`} className="font-mono font-semibold text-sm hover:underline text-foreground">
                         {truck.reg_number}
                       </Link>
-                      <p className="text-xs text-muted-foreground">{truck.make} {truck.model} â€¢ {truck.trips_made} trips</p>
+                      <p className="text-xs text-muted-foreground">{truck.make} {truck.model} • {truck.trips_made} trips</p>
                     </div>
                   </div>
                   <div className="text-right">
@@ -443,13 +443,13 @@ export default function DashboardPage() {
                       <Link href={`/trucks/${truck.truck_id}`} className="font-mono font-semibold text-sm hover:underline text-foreground">
                         {truck.reg_number}
                       </Link>
-                      <p className="text-xs text-muted-foreground">{truck.make} {truck.model} â€¢ {truck.trips_made} trips</p>
+                      <p className="text-xs text-muted-foreground">{truck.make} {truck.model} • {truck.trips_made} trips</p>
                     </div>
                   </div>
                   <div className="text-right">
                     <MoneyText amount={truck.contribution} size="base" />
                     <p className="text-[11px] text-muted-foreground tabular-nums">
-                      {truck.days_since_last_trip !== null ? `${truck.days_since_last_trip}d idle` : 'No recent trips'} â€¢ {truck.utilisation_pct}% util
+                      {truck.days_since_last_trip !== null ? `${truck.days_since_last_trip}d idle` : 'No recent trips'} • {truck.utilisation_pct}% util
                     </p>
                   </div>
                 </div>
@@ -572,7 +572,7 @@ export default function DashboardPage() {
                       </Link>
                     </td>
                     <td className="py-3.5 px-4">
-                      <p className="font-medium text-foreground">{trip.origin} â†’ {trip.destination}</p>
+                      <p className="font-medium text-foreground">{trip.origin} → {trip.destination}</p>
                       <p className="text-xs text-muted-foreground truncate max-w-xs">{trip.cargo_description}</p>
                     </td>
                     <td className="py-3.5 px-4">

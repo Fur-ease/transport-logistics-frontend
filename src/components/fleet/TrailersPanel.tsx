@@ -626,7 +626,7 @@ export function TrailersPanel() {
       {meta && meta.total > 0 && (
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-1">
           <p className="text-xs text-muted-foreground">
-            Showing <span className="font-semibold text-foreground">{meta.from ?? 0}</span>â€“
+            Showing <span className="font-semibold text-foreground">{meta.from ?? 0}</span>–
             <span className="font-semibold text-foreground">{meta.to ?? 0}</span> of{' '}
             <span className="font-semibold text-foreground">{totalTrailers}</span> trailers
           </p>

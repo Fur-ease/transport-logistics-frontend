@@ -99,7 +99,7 @@ function Pager({
   return (
     <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-3 border-t border-border">
       <p className="text-xs text-muted-foreground">
-        Showing <span className="font-semibold text-foreground">{meta.from ?? 0}</span>â€“
+        Showing <span className="font-semibold text-foreground">{meta.from ?? 0}</span>–
         <span className="font-semibold text-foreground">{meta.to ?? 0}</span> of{' '}
         <span className="font-semibold text-foreground">{meta.total}</span> {noun}
       </p>
@@ -720,7 +720,7 @@ export default function TruckDetailPage() {
                     {isTripsLoading ? (
                       <tr>
                         <td colSpan={8} className="p-6 text-center text-xs text-muted-foreground">
-                          Loading tripsâ€¦
+                          Loading trips…
                         </td>
                       </tr>
                     ) : truckTrips.length === 0 ? (
@@ -738,12 +738,12 @@ export default function TruckDetailPage() {
                             </Link>
                           </td>
                           <td className="py-3 px-4">
-                            <p className="font-medium text-foreground">{trip.origin} â†’ {trip.destination}</p>
+                            <p className="font-medium text-foreground">{trip.origin} → {trip.destination}</p>
                             <p className="text-xs text-muted-foreground">{formatDate(trip.start_date)}</p>
                           </td>
                           <td className="py-3 px-4">
                             <span className="font-mono text-xs text-foreground">
-                              {trip.trailer?.reg_number ?? 'â€”'}
+                              {trip.trailer?.reg_number ?? '—'}
                             </span>
                           </td>
                           <td className="py-3 px-4 text-foreground">{trip.driver?.name}</td>
@@ -889,7 +889,7 @@ export default function TruckDetailPage() {
                             {record.next_due_km ? ` • ${formatKm(record.next_due_km)}` : ''}
                           </td>
                           <td className="py-3 px-4 text-xs text-muted-foreground truncate max-w-xs">
-                            {record.notes || 'â€”'}
+                            {record.notes || '—'}
                           </td>
                         </tr>
                       ))
@@ -994,7 +994,7 @@ export default function TruckDetailPage() {
                               {doc.type.replace('_', ' ')}
                             </td>
                             <td className="py-3 px-4 font-mono text-xs text-foreground">
-                              {doc.document_number || 'â€”'}
+                              {doc.document_number || '—'}
                             </td>
                             <td className="py-3 px-4 text-xs text-muted-foreground whitespace-nowrap">
                               {formatDate(doc.expiry_date)}
@@ -1018,7 +1018,7 @@ export default function TruckDetailPage() {
                               )}
                             </td>
                             <td className="py-3 px-4 text-xs text-muted-foreground">
-                              {doc.notes || 'â€”'}
+                              {doc.notes || '—'}
                             </td>
                           </tr>
                         );
@@ -1154,7 +1154,7 @@ export default function TruckDetailPage() {
                     {isCouplingsLoading ? (
                       <tr>
                         <td colSpan={6} className="p-6 text-center text-xs text-muted-foreground">
-                          Loading coupling historyâ€¦
+                          Loading coupling history…
                         </td>
                       </tr>
                     ) : couplings.length === 0 ? (
@@ -1183,21 +1183,21 @@ export default function TruckDetailPage() {
                             {formatDate(assignment.coupled_at)}
                           </td>
                           <td className="py-3 px-4 text-xs text-muted-foreground whitespace-nowrap">
-                            {assignment.uncoupled_at ? formatDate(assignment.uncoupled_at) : 'â€”'}
+                            {assignment.uncoupled_at ? formatDate(assignment.uncoupled_at) : '—'}
                           </td>
                           <td className="py-3 px-4 text-right font-mono text-xs tabular-nums text-foreground">
                             {formatKm(assignment.odometer_at_couple ?? 0)}
                             {assignment.odometer_at_uncouple
-                              ? ` â†’ ${formatKm(assignment.odometer_at_uncouple)}`
+                              ? ` → ${formatKm(assignment.odometer_at_uncouple)}`
                               : ''}
                           </td>
                           <td className="py-3 px-4 text-xs text-muted-foreground max-w-xs truncate">
-                            {assignment.uncouple_reason || assignment.couple_notes || 'â€”'}
+                            {assignment.uncouple_reason || assignment.couple_notes || '—'}
                           </td>
                           <td className="py-3 px-4 text-xs text-foreground">
                             {assignment.uncoupled_by_user?.name ||
                               assignment.coupled_by_user?.name ||
-                              'â€”'}
+                              '—'}
                           </td>
                         </tr>
                       ))
