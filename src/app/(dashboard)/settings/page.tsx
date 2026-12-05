@@ -110,6 +110,7 @@ export default function SettingsPage() {
   const [showNewPw, setShowNewPw] = useState(false);
   const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [showInvitePw, setShowInvitePw] = useState(false);
+  const [showEditPw, setShowEditPw] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
   const getPasswordStrength = (pw: string) => {
@@ -998,6 +999,7 @@ export default function SettingsPage() {
                 <Input
                   type={showInvitePw ? 'text' : 'password'}
                   placeholder="••••••••"
+                  autoComplete="new-password"
                   className="pr-10"
                   {...register('password')}
                 />
@@ -1005,7 +1007,7 @@ export default function SettingsPage() {
                   type="button"
                   onClick={() => setShowInvitePw((v) => !v)}
                   aria-label={showInvitePw ? 'Hide initial password' : 'Show initial password'}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-1"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 text-muted-foreground hover:text-foreground p-1"
                 >
                   {showInvitePw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -1103,13 +1105,25 @@ export default function SettingsPage() {
               <label className="text-xs font-semibold text-foreground block mb-1">
                 New Password <span className="text-muted-foreground font-normal">(leave blank to keep current)</span>
               </label>
-              <Input
-                type="password"
-                minLength={6}
-                placeholder="••••••••"
-                value={editUserForm.password}
-                onChange={(e) => setEditUserForm({ ...editUserForm, password: e.target.value })}
-              />
+              <div className="relative">
+                <Input
+                  type={showEditPw ? 'text' : 'password'}
+                  minLength={6}
+                  placeholder="••••••••"
+                  autoComplete="new-password"
+                  className="pr-10"
+                  value={editUserForm.password}
+                  onChange={(e) => setEditUserForm({ ...editUserForm, password: e.target.value })}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowEditPw((v) => !v)}
+                  aria-label={showEditPw ? 'Hide new password' : 'Show new password'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 text-muted-foreground hover:text-foreground p-1"
+                >
+                  {showEditPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
 
             <DialogFooter className="mt-6 flex flex-col-reverse sm:flex-row gap-2">
