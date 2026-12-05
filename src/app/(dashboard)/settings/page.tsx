@@ -109,6 +109,7 @@ export default function SettingsPage() {
   const [showCurrentPw, setShowCurrentPw] = useState(false);
   const [showNewPw, setShowNewPw] = useState(false);
   const [showConfirmPw, setShowConfirmPw] = useState(false);
+  const [showInvitePw, setShowInvitePw] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
   const getPasswordStrength = (pw: string) => {
@@ -993,7 +994,22 @@ export default function SettingsPage() {
 
             <div>
               <label className="text-xs font-semibold text-foreground block mb-1">Initial Password</label>
-              <Input type="password" placeholder="••••••••" {...register('password')} />
+              <div className="relative">
+                <Input
+                  type={showInvitePw ? 'text' : 'password'}
+                  placeholder="••••••••"
+                  className="pr-10"
+                  {...register('password')}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowInvitePw((v) => !v)}
+                  aria-label={showInvitePw ? 'Hide initial password' : 'Show initial password'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-1"
+                >
+                  {showInvitePw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
               {userErrors.password && (
                 <p className="text-[11px] text-destructive mt-1">{userErrors.password.message}</p>
               )}
