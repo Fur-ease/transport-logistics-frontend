@@ -109,6 +109,7 @@ export function EditTripSheet({
 
   const watchedValues = watch();
   const watchedTruckId = watchedValues.truck_id;
+  const watchedDriverId = watchedValues.driver_id;
   const truckOptions = buildTruckOptions(
     trucks,
     activeTrips,
@@ -119,6 +120,34 @@ export function EditTripSheet({
   const selectedTruckOption = truckOptions.find(
     (option) => option.truck.id === Number(watchedTruckId)
   );
+
+  const driverOptions = React.useMemo(() => {
+    const start = watchedValues.start_date?.slice(0, 10) || new Date().toISOString().slice(0, 10);
+    const end = watchedValues.end_date?.slice(0, 10) || start;
+    return drivers
+      .map((d) => {
+        const isCurrent = d.id === trip.driver_id;
+        const conflict = activeTrips.find((t) => {
+          if (t.driver_id !== d.id) return false;
+          if (t.id === trip.id) return false;
+          const tStart = t.start_date?.slice(0, 10);
+          if (!tStart) return false;
+          const tEnd = t.end_date?.slice(0, 10) ?? null;
+          return tStart <= end && (!tEnd || tEnd >= start);
+        });
+        const statusBlocked = !isCurrent && (d.status === 'on_leave' || d.status === 'inactive');
+        const disabled = (!isCurrent && !!conflict) || statusBlocked;
+        const reason = conflict
+          ? `On trip ${conflict.reference}${conflict.end_date ? ` until ${conflict.end_date.slice(0, 10)}` : ''}`
+          : statusBlocked
+            ? `Driver ${d.status.replace('_', ' ')}`
+            : null;
+        const note = isCurrent ? 'Currently assigned to this trip' : null;
+        return { driver: d, disabled, reason, note, rank: disabled ? 1 : 0 };
+      })
+      .sort((a, b) => a.rank - b.rank || a.driver.name.localeCompare(b.driver.name));
+  }, [drivers, activeTrips, watchedValues.start_date, watchedValues.end_date, trip.driver_id, trip.id]);
+  const selectedDriverOption = driverOptions.find((o) => o.driver.id === Number(watchedDriverId));
 
   React.useEffect(() => {
     if (Number(watchedTruckId) === trip.truck_id) return;
@@ -171,6 +200,14 @@ export function EditTripSheet({
   });
 
   const onSubmit = (data: TripEditFormData) => {
+    if (selectedDriverOption?.disabled) {
+      toast.error(selectedDriverOption.reason || 'Selected driver is not available for these dates.');
+      return;
+    }
+    if (selectedTruckOption?.disabled) {
+      toast.error(selectedTruckOption.reason || 'Selected truck is not available for these dates.');
+      return;
+    }
     // If rate is locked, retain original agreed_rate
     if (isRateLocked) {
       data.agreed_rate = Number(trip.agreed_rate);
@@ -301,13 +338,19 @@ export function EditTripSheet({
                   {...register('driver_id', { valueAsNumber: true })}
                   className="w-full h-10 px-3 text-sm rounded-lg border border-input bg-card text-foreground"
                 >
-                  {drivers.map((d) => (
-                    <option key={d.id} value={d.id}>
+                  {driverOptions.map(({ driver: d, disabled, reason, note }) => (
+                    <option key={d.id} value={d.id} disabled={disabled}>
                       {d.name} ({d.phone})
+                      {disabled ? ` (${reason})` : note ? ` (${note})` : ''}
                     </option>
                   ))}
                 </select>
                 {errors.driver_id && <p className="text-[11px] text-destructive mt-1">{errors.driver_id.message}</p>}
+                {selectedDriverOption?.disabled && (
+                  <p className="text-[11px] text-destructive mt-1">
+                    {selectedDriverOption.reason}. Pick another driver or adjust the dates.
+                  </p>
+                )}
               </div>
             </div>
 
@@ -407,7 +450,7 @@ export function EditTripSheet({
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={updateMutation.isPending} className="font-semibold">
+              <Button type="submit" disabled={updateMutation.isPending || !!selectedDriverOption?.disabled || !!selectedTruckOption?.disabled} className="font-semibold">
                 {updateMutation.isPending ? 'Saving...' : 'Save Trip Changes'}
               </Button>
             </div>

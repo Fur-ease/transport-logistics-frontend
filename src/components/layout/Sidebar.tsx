@@ -48,8 +48,16 @@ export function Sidebar() {
     enabled: !isDriver,
     refetchInterval: 60000,
   });
+  const { data: truckAlerts } = useQuery<{ insurance_expired_count: number; insurance_expiring_soon_count: number }>({
+    queryKey: ['truck-alerts'],
+    queryFn: () => api.get('/trucks/alerts'),
+    enabled: !isDriver,
+    refetchInterval: 60000,
+  });
   const licenseExpiredCount = driverAlerts?.license_expired_count ?? 0;
   const licenseExpiringSoonCount = driverAlerts?.license_expiring_soon_count ?? 0;
+  const insuranceExpiredCount = truckAlerts?.insurance_expired_count ?? 0;
+  const insuranceExpiringSoonCount = truckAlerts?.insurance_expiring_soon_count ?? 0;
 
   const navGroups: NavGroup[] = [
     {
@@ -143,12 +151,20 @@ export function Sidebar() {
                 const isActive = pathname === item.href;
                 const driversExpired = item.href === '/drivers' && licenseExpiredCount > 0;
                 const driversExpiring = item.href === '/drivers' && licenseExpiredCount === 0 && licenseExpiringSoonCount > 0;
-                const driversAlert = driversExpired || driversExpiring;
+                const trucksExpired = item.href === '/trucks' && insuranceExpiredCount > 0;
+                const trucksExpiring = item.href === '/trucks' && insuranceExpiredCount === 0 && insuranceExpiringSoonCount > 0;
+                const alertExpired = driversExpired || trucksExpired;
+                const alertExpiring = driversExpiring || trucksExpiring;
+                const hasAlert = alertExpired || alertExpiring;
                 const alertTitle = driversExpired
                   ? `${item.label}: ${licenseExpiredCount} expired license(s)`
                   : driversExpiring
                     ? `${item.label}: ${licenseExpiringSoonCount} license(s) expiring within 30 days`
-                    : undefined;
+                    : trucksExpired
+                      ? `${item.label}: ${insuranceExpiredCount} truck(s) with expired insurance`
+                      : trucksExpiring
+                        ? `${item.label}: ${insuranceExpiringSoonCount} truck(s) with insurance expiring within 30 days`
+                        : undefined;
 
                 return (
                   <Link
@@ -160,15 +176,15 @@ export function Sidebar() {
                       isActive
                         ? 'bg-primary text-primary-foreground font-semibold shadow-sm'
                         : 'text-muted-foreground hover:text-foreground hover:bg-muted/70',
-                      driversExpired && !isActive && 'text-destructive bg-destructive/5',
-                      driversExpiring && !isActive && 'text-amber-600 bg-amber-500/10',
+                      alertExpired && !isActive && 'text-destructive bg-destructive/5',
+                      alertExpiring && !isActive && 'text-amber-600 bg-amber-500/10',
                       collapsed && 'justify-center px-0'
                     )}
                   >
-                    <Icon className={cn('h-4 w-4 shrink-0', isActive ? 'text-primary-foreground' : driversExpired ? 'text-destructive animate-pulse' : driversExpiring ? 'text-amber-500' : 'text-muted-foreground')} />
-                    {!collapsed && <span className={cn('truncate', driversAlert && !isActive && 'font-semibold')}>{item.label}</span>}
-                    {driversAlert && (
-                      <span className={cn('ml-auto h-2 w-2 rounded-full', driversExpired ? 'bg-destructive animate-pulse' : 'bg-amber-500', collapsed && 'absolute top-2 right-2 ml-0')} />
+                    <Icon className={cn('h-4 w-4 shrink-0', isActive ? 'text-primary-foreground' : alertExpired ? 'text-destructive animate-pulse' : alertExpiring ? 'text-amber-500' : 'text-muted-foreground')} />
+                    {!collapsed && <span className={cn('truncate', hasAlert && !isActive && 'font-semibold')}>{item.label}</span>}
+                    {hasAlert && (
+                      <span className={cn('ml-auto h-2 w-2 rounded-full', alertExpired ? 'bg-destructive animate-pulse' : 'bg-amber-500', collapsed && 'absolute top-2 right-2 ml-0')} />
                     )}
                   </Link>
                 );

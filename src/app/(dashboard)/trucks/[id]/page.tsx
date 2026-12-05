@@ -3,7 +3,8 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import {
   Truck as TruckIcon,
   Container,
@@ -184,8 +185,12 @@ interface TruckStatsResponse {
 export default function TruckDetailPage() {
   const params = useParams();
   const truckId = params.id as string;
+  const queryClient = useQueryClient();
   const [coupleOpen, setCoupleOpen] = useState(false);
   const [uncoupleOpen, setUncoupleOpen] = useState(false);
+  const [docType, setDocType] = useState<'insurance' | 'ntsa_inspection' | 'speed_governor' | 'permit' | 'other'>('insurance');
+  const [docNumber, setDocNumber] = useState('');
+  const [docExpiry, setDocExpiry] = useState('');
 
   const [tripStatus, setTripStatus] = useState('all');
   const [tripSearchInput, setTripSearchInput] = useState('');
@@ -202,6 +207,12 @@ export default function TruckDetailPage() {
   const [couplingSearch, setCouplingSearch] = useState('');
   const [couplingPage, setCouplingPage] = useState(1);
   const [couplingPerPage, setCouplingPerPage] = useState(10);
+  const [maintPage, setMaintPage] = useState(1);
+  const [maintPerPage, setMaintPerPage] = useState(10);
+  const [compPage, setCompPage] = useState(1);
+  const [compPerPage, setCompPerPage] = useState(10);
+  const [fuelPage, setFuelPage] = useState(1);
+  const [fuelPerPage, setFuelPerPage] = useState(10);
 
   React.useEffect(() => {
     const timer = setTimeout(() => {
@@ -276,12 +287,41 @@ export default function TruckDetailPage() {
     refetchInterval: 30000,
   });
 
+  const { data: maintData, isLoading: isMaintLoading } = useQuery<any>({
+    queryKey: ['truck-maintenance', truckId, maintPage, maintPerPage],
+    queryFn: () => api.get<any>(`/trucks/${truckId}/maintenance`, { page: maintPage, per_page: maintPerPage }),
+  });
+  const { data: compData, isLoading: isCompLoading } = useQuery<any>({
+    queryKey: ['truck-compliance', truckId, compPage, compPerPage],
+    queryFn: () => api.get<any>(`/trucks/${truckId}/compliance`, { page: compPage, per_page: compPerPage }),
+  });
+  const { data: fuelData, isLoading: isFuelLoading } = useQuery<any>({
+    queryKey: ['truck-fuel', truckId, fuelPage, fuelPerPage],
+    queryFn: () => api.get<any>(`/trucks/${truckId}/fuel`, { page: fuelPage, per_page: fuelPerPage }),
+  });
+
+  const metaFrom = (d: any) => d?.meta ?? (d?.current_page ? { current_page: d.current_page, last_page: d.last_page, per_page: d.per_page, total: d.total, from: d.from, to: d.to } : null);
+
   const truck = truckData?.data;
   const stats = statsData?.data;
   const truckTrips = tripsData?.data ?? [];
   const tripStats = tripsData?.stats;
   const couplings = couplingsData?.data ?? [];
   const couplingStats = couplingsData?.stats;
+
+  const addComplianceMutation = useMutation({
+    mutationFn: (payload: { truck_id: number; type: string; expiry_date: string; document_number?: string }) =>
+      api.post('/compliance', payload),
+    onSuccess: async () => {
+      toast.success('Compliance document saved');
+      setDocNumber('');
+      setDocExpiry('');
+      await queryClient.invalidateQueries({ queryKey: ['truck', truckId] });
+      await queryClient.invalidateQueries({ queryKey: ['truck-compliance', truckId] });
+      await queryClient.invalidateQueries({ queryKey: ['truck-alerts'] });
+    },
+    onError: (err: any) => toast.error(err?.message || 'Failed to save document'),
+  });
 
   if (isTruckLoading || !truck) {
     return (
@@ -353,8 +393,8 @@ export default function TruckDetailPage() {
           <TabsTrigger value="overview" className="shrink-0 whitespace-nowrap">Overview</TabsTrigger>
           <TabsTrigger value="trips" className="shrink-0 whitespace-nowrap">Trips ({truck.trips_count ?? 0})</TabsTrigger>
           <TabsTrigger value="fuel" className="shrink-0 whitespace-nowrap">Fuel Logs</TabsTrigger>
-          <TabsTrigger value="maintenance" className="shrink-0 whitespace-nowrap">Maintenance ({truck.maintenance_records?.length ?? 0})</TabsTrigger>
-          <TabsTrigger value="documents" className="shrink-0 whitespace-nowrap">Compliance ({truck.compliance_documents?.length ?? 0})</TabsTrigger>
+          <TabsTrigger value="maintenance" className="shrink-0 whitespace-nowrap">Maintenance ({maintData?.meta?.total ?? maintData?.total ?? truck.maintenance_records?.length ?? 0})</TabsTrigger>
+          <TabsTrigger value="documents" className="shrink-0 whitespace-nowrap">Compliance ({compData?.meta?.total ?? compData?.total ?? truck.compliance_documents?.length ?? 0})</TabsTrigger>
           <TabsTrigger value="history" className="shrink-0 whitespace-nowrap">History</TabsTrigger>
         </TabsList>
 
@@ -781,22 +821,45 @@ export default function TruckDetailPage() {
           <Card>
             <CardHeader className="pb-3">
               <CardTitle>Fuel Consumption & Efficiency Logs</CardTitle>
-              <CardDescription>
-                Calculated km/L per diesel refill with 20% anomaly threshold detection
-              </CardDescription>
+              <CardDescription>Diesel refill entries for {truck.reg_number} (paginated)</CardDescription>
             </CardHeader>
-            <CardContent>
-              <div className="p-4 rounded-xl border border-info/30 bg-info-bg text-info-foreground text-xs leading-relaxed mb-4">
-                <strong>Fuel Theft & Anomaly Rules:</strong> HaulTrack computes km per litre using odometer differences.
-                Any refill more than 20% below the rolling average for {truck.reg_number} is flagged automatically.
+            <CardContent className="p-0">
+              <div className="p-4 border-b border-border">
+                <div className="p-3 rounded-xl border border-info/30 bg-info-bg text-info-foreground text-xs leading-relaxed">
+                  <strong>Fuel Theft & Anomaly Rules:</strong> km/L computed from odometer differences; refills &gt;20% below rolling average flagged. See <Link href="/reports" className="text-primary underline font-medium">Fuel Efficiency Report</Link>.
+                </div>
               </div>
-              <p className="text-xs text-muted-foreground">
-                To inspect fuel entries across all trucks, see the{' '}
-                <Link href="/reports" className="text-primary underline font-medium">
-                  Fuel Efficiency Report
-                </Link>
-                .
-              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm min-w-[560px]">
+                  <thead className="bg-secondary/60 text-muted-foreground text-xs uppercase border-y border-border">
+                    <tr>
+                      <th className="py-3 px-4 text-left font-medium">Date</th>
+                      <th className="py-3 px-4 text-left font-medium">Trip</th>
+                      <th className="py-3 px-4 text-right font-medium">Litres</th>
+                      <th className="py-3 px-4 text-right font-medium">Cost (KES)</th>
+                      <th className="py-3 px-4 text-right font-medium">Odometer</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {isFuelLoading ? (
+                      <tr><td colSpan={5} className="p-6 text-center text-xs text-muted-foreground">Loading fuel logs...</td></tr>
+                    ) : (fuelData?.data?.length ?? 0) === 0 ? (
+                      <tr><td colSpan={5} className="p-6 text-center text-xs text-muted-foreground">No fuel logs for this truck.</td></tr>
+                    ) : (
+                      (fuelData?.data ?? []).map((f: any) => (
+                        <tr key={f.id} className="hover:bg-muted/40 transition-colors">
+                          <td className="py-3 px-4 text-foreground">{formatDate(f.incurred_at || f.created_at)}</td>
+                          <td className="py-3 px-4 font-mono text-xs text-primary">{f.trip?.reference || '—'}</td>
+                          <td className="py-3 px-4 text-right tabular-nums">{f.litres ?? '—'}</td>
+                          <td className="py-3 px-4 text-right"><MoneyText amount={f.amount} variant="negative" size="base" /></td>
+                          <td className="py-3 px-4 text-right font-mono text-xs tabular-nums">{f.odometer_at_fill ? formatKm(f.odometer_at_fill) : '—'}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              {metaFrom(fuelData) && <Pager meta={metaFrom(fuelData)} onPage={setFuelPage} perPage={fuelPerPage} onPerPage={(n)=>{setFuelPerPage(n); setFuelPage(1);}} noun="fuel entries" />}
             </CardContent>
           </Card>
         </TabsContent>
@@ -811,92 +874,41 @@ export default function TruckDetailPage() {
               </div>
             </CardHeader>
             <CardContent className="p-0">
-              {/* Mobile Maintenance Cards */}
-              <div className="block sm:hidden divide-y divide-border">
-                {truck.maintenance_records?.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-muted-foreground">
-                    No workshop maintenance logged for this vehicle.
-                  </div>
-                ) : (
-                  truck.maintenance_records?.map((record) => (
-                    <div key={record.id} className="p-4 space-y-2 hover:bg-muted/40 transition-colors">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-sm text-foreground">{record.type}</span>
-                        <MoneyText amount={record.cost} variant="negative" size="base" />
-                      </div>
-                      <div className="grid grid-cols-2 gap-2 text-xs">
-                        <div>
-                          <span className="text-muted-foreground">Date: </span>
-                          <span className="text-foreground">{formatDate(record.date)}</span>
-                        </div>
-                        <div>
-                          <span className="text-muted-foreground">Odometer: </span>
-                          <span className="font-mono text-foreground">{formatKm(record.odometer)}</span>
-                        </div>
-                      </div>
-                      {(record.next_due_date || record.next_due_km) && (
-                        <div className="text-xs text-muted-foreground">
-                          <span>Next Due: </span>
-                          <span className="text-foreground font-medium">
-                            {record.next_due_date ? formatDate(record.next_due_date) : ''}
-                            {record.next_due_km ? ` • ${formatKm(record.next_due_km)}` : ''}
-                          </span>
-                        </div>
-                      )}
-                      {record.notes && (
-                        <p className="text-xs text-muted-foreground italic border-t border-border/50 pt-1">
-                          {record.notes}
-                        </p>
-                      )}
-                    </div>
-                  ))
-                )}
-              </div>
-              <div className="hidden sm:block overflow-x-auto">
+              <div className="overflow-x-auto">
                 <table className="w-full text-sm min-w-[650px]">
                   <thead className="bg-secondary/60 text-muted-foreground text-xs uppercase border-y border-border">
                     <tr>
                       <th className="py-3 px-4 text-left font-medium">Date</th>
                       <th className="py-3 px-4 text-left font-medium">Service Type</th>
                       <th className="py-3 px-4 text-right font-medium">Odometer</th>
-                      <th className="py-3 px-4 text-right font-medium">Cost</th>
+                      <th className="py-3 px-4 text-right font-medium">Cost (KES)</th>
                       <th className="py-3 px-4 text-left font-medium">Next Due</th>
                       <th className="py-3 px-4 text-left font-medium">Notes</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {truck.maintenance_records?.length === 0 ? (
-                      <tr>
-                        <td colSpan={6} className="p-6 text-center text-xs text-muted-foreground">
-                          No workshop maintenance logged for this vehicle.
-                        </td>
-                      </tr>
+                    {isMaintLoading ? (
+                      <tr><td colSpan={6} className="p-6 text-center text-xs text-muted-foreground">Loading maintenance records...</td></tr>
+                    ) : (maintData?.data?.length ?? 0) === 0 ? (
+                      <tr><td colSpan={6} className="p-6 text-center text-xs text-muted-foreground">No workshop maintenance logged for this vehicle.</td></tr>
                     ) : (
-                      truck.maintenance_records?.map((record) => (
+                      (maintData?.data ?? []).map((record: any) => (
                         <tr key={record.id} className="hover:bg-muted/40 transition-colors">
-                          <td className="py-3 px-4 text-xs text-muted-foreground whitespace-nowrap">
-                            {formatDate(record.date)}
-                          </td>
-                          <td className="py-3 px-4 font-semibold text-foreground">{record.type}</td>
-                          <td className="py-3 px-4 text-right font-mono text-xs tabular-nums text-foreground">
-                            {formatKm(record.odometer)}
-                          </td>
-                          <td className="py-3 px-4 text-right">
-                            <MoneyText amount={record.cost} variant="negative" size="base" />
-                          </td>
+                          <td className="py-3 px-4 text-foreground">{formatDate(record.date)}</td>
+                          <td className="py-3 px-4 font-medium text-foreground">{record.type}</td>
+                          <td className="py-3 px-4 text-right font-mono text-xs tabular-nums text-foreground">{formatKm(record.odometer)}</td>
+                          <td className="py-3 px-4 text-right"><MoneyText amount={record.cost} variant="negative" size="base" /></td>
                           <td className="py-3 px-4 text-xs text-foreground">
-                            {record.next_due_date ? formatDate(record.next_due_date) : ''}
-                            {record.next_due_km ? ` • ${formatKm(record.next_due_km)}` : ''}
+                            {record.next_due_date ? formatDate(record.next_due_date) : ''}{record.next_due_km ? ` · ${formatKm(record.next_due_km)}` : ''}
                           </td>
-                          <td className="py-3 px-4 text-xs text-muted-foreground truncate max-w-xs">
-                            {record.notes || '—'}
-                          </td>
+                          <td className="py-3 px-4 text-xs text-muted-foreground truncate max-w-xs">{record.notes || '—'}</td>
                         </tr>
                       ))
                     )}
                   </tbody>
                 </table>
               </div>
+              {metaFrom(maintData) && <Pager meta={metaFrom(maintData)} onPage={setMaintPage} perPage={maintPerPage} onPerPage={(n)=>{setMaintPerPage(n); setMaintPage(1);}} noun="records" />}
             </CardContent>
           </Card>
         </TabsContent>
@@ -907,65 +919,45 @@ export default function TruckDetailPage() {
             <CardHeader>
               <CardTitle>Compliance Documents</CardTitle>
               <CardDescription>
-                NTSA inspection, commercial insurance, speed governor certificates
+                NTSA inspection, commercial insurance, speed governor certificates. Add insurance here to enable sidebar expiry alerts.
               </CardDescription>
             </CardHeader>
             <CardContent className="p-0">
-              {/* Mobile Documents Cards */}
-              <div className="block sm:hidden divide-y divide-border">
-                {truck.compliance_documents?.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-muted-foreground">
-                    No compliance documents on file for this vehicle.
+              <div className="p-4 border-b border-border bg-secondary/30">
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
+                  <div>
+                    <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Type</label>
+                    <select
+                      value={docType}
+                      onChange={(e) => setDocType(e.target.value as any)}
+                      className="w-full h-9 px-2 rounded-lg border border-input bg-card text-xs text-foreground"
+                    >
+                      <option value="insurance">Insurance</option>
+                      <option value="ntsa_inspection">NTSA Inspection</option>
+                      <option value="speed_governor">Speed Governor</option>
+                      <option value="permit">Permit</option>
+                      <option value="other">Other</option>
+                    </select>
                   </div>
-                ) : (
-                  truck.compliance_documents?.map((doc) => {
-                    const isExpired = doc.days_until_expiry < 0;
-                    const isExpiringSoon = doc.days_until_expiry >= 0 && doc.days_until_expiry <= 30;
-
-                    return (
-                      <div key={doc.id} className="p-4 space-y-2 hover:bg-muted/40 transition-colors">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-sm capitalize text-foreground">
-                            {doc.type.replace('_', ' ')}
-                          </span>
-                          {isExpired ? (
-                            <span className="inline-flex items-center gap-1 text-xs font-bold text-destructive">
-                              <AlertTriangle className="h-3.5 w-3.5" />
-                              Expired {Math.abs(doc.days_until_expiry)}d ago
-                            </span>
-                          ) : isExpiringSoon ? (
-                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-warning">
-                              <Clock className="h-3.5 w-3.5" />
-                              Expires in {doc.days_until_expiry}d
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-xs font-medium text-success">
-                              <FileCheck className="h-3.5 w-3.5" />
-                              Valid ({doc.days_until_expiry}d)
-                            </span>
-                          )}
-                        </div>
-                        <div className="grid grid-cols-2 gap-2 text-xs">
-                          <div>
-                            <span className="text-muted-foreground">Cert #: </span>
-                            <span className="font-mono text-foreground">{doc.document_number || '—'}</span>
-                          </div>
-                          <div>
-                            <span className="text-muted-foreground">Expires: </span>
-                            <span className="text-foreground">{formatDate(doc.expiry_date)}</span>
-                          </div>
-                        </div>
-                        {doc.notes && (
-                          <p className="text-xs text-muted-foreground italic border-t border-border/50 pt-1">
-                            {doc.notes}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })
-                )}
+                  <div>
+                    <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Certificate / Policy No.</label>
+                    <Input value={docNumber} onChange={(e) => setDocNumber(e.target.value)} placeholder="e.g. POL-12345" className="h-9 text-xs" />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Expiry Date</label>
+                    <Input type="date" value={docExpiry} onChange={(e) => setDocExpiry(e.target.value)} className="h-9 text-xs" />
+                  </div>
+                  <Button
+                    size="sm"
+                    className="h-9"
+                    disabled={!docExpiry || addComplianceMutation.isPending}
+                    onClick={() => addComplianceMutation.mutate({ truck_id: Number(truckId), type: docType, expiry_date: docExpiry, document_number: docNumber || undefined })}
+                  >
+                    {addComplianceMutation.isPending ? 'Saving...' : 'Add Document'}
+                  </Button>
+                </div>
               </div>
-              <div className="hidden sm:block overflow-x-auto">
+              <div className="overflow-x-auto">
                 <table className="w-full text-sm min-w-[650px]">
                   <thead className="bg-secondary/60 text-muted-foreground text-xs uppercase border-y border-border">
                     <tr>
@@ -977,49 +969,29 @@ export default function TruckDetailPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {truck.compliance_documents?.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="p-6 text-center text-xs text-muted-foreground">
-                          No compliance documents on file for this vehicle.
-                        </td>
-                      </tr>
+                    {isCompLoading ? (
+                      <tr><td colSpan={5} className="p-6 text-center text-xs text-muted-foreground">Loading compliance documents...</td></tr>
+                    ) : (compData?.data?.length ?? 0) === 0 ? (
+                      <tr><td colSpan={5} className="p-6 text-center text-xs text-muted-foreground">No compliance documents on file for this vehicle.</td></tr>
                     ) : (
-                      truck.compliance_documents?.map((doc) => {
+                      (compData?.data ?? []).map((doc: any) => {
                         const isExpired = doc.days_until_expiry < 0;
                         const isExpiringSoon = doc.days_until_expiry >= 0 && doc.days_until_expiry <= 30;
-
                         return (
                           <tr key={doc.id} className="hover:bg-muted/40 transition-colors">
-                            <td className="py-3 px-4 font-semibold capitalize text-foreground">
-                              {doc.type.replace('_', ' ')}
-                            </td>
-                            <td className="py-3 px-4 font-mono text-xs text-foreground">
-                              {doc.document_number || '—'}
-                            </td>
-                            <td className="py-3 px-4 text-xs text-muted-foreground whitespace-nowrap">
-                              {formatDate(doc.expiry_date)}
-                            </td>
+                            <td className="py-3 px-4 font-medium text-foreground capitalize">{String(doc.type).replace('_', ' ')}</td>
+                            <td className="py-3 px-4 font-mono text-xs text-foreground">{doc.document_number || '—'}</td>
+                            <td className="py-3 px-4 text-foreground">{formatDate(doc.expiry_date)}</td>
                             <td className="py-3 px-4">
                               {isExpired ? (
-                                <span className="inline-flex items-center gap-1 text-xs font-bold text-destructive">
-                                  <AlertTriangle className="h-3.5 w-3.5" />
-                                  Expired {Math.abs(doc.days_until_expiry)}d ago
-                                </span>
+                                <span className="inline-flex items-center gap-1 text-xs font-bold text-destructive"><AlertTriangle className="h-3.5 w-3.5" />Expired {Math.abs(doc.days_until_expiry)}d ago</span>
                               ) : isExpiringSoon ? (
-                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-warning">
-                                  <Clock className="h-3.5 w-3.5" />
-                                  Expires in {doc.days_until_expiry} days
-                                </span>
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-warning"><Clock className="h-3.5 w-3.5" />Expires in {doc.days_until_expiry} days</span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 text-xs font-medium text-success">
-                                  <FileCheck className="h-3.5 w-3.5" />
-                                  Valid ({doc.days_until_expiry} days)
-                                </span>
+                                <span className="inline-flex items-center gap-1 text-xs font-medium text-success"><FileCheck className="h-3.5 w-3.5" />Valid ({doc.days_until_expiry} days)</span>
                               )}
                             </td>
-                            <td className="py-3 px-4 text-xs text-muted-foreground">
-                              {doc.notes || '—'}
-                            </td>
+                            <td className="py-3 px-4 text-xs text-muted-foreground">{doc.notes || '—'}</td>
                           </tr>
                         );
                       })
@@ -1027,6 +999,7 @@ export default function TruckDetailPage() {
                   </tbody>
                 </table>
               </div>
+              {metaFrom(compData) && <Pager meta={metaFrom(compData)} onPage={setCompPage} perPage={compPerPage} onPerPage={(n)=>{setCompPerPage(n); setCompPage(1);}} noun="documents" />}
             </CardContent>
           </Card>
         </TabsContent>

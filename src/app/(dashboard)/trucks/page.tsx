@@ -66,6 +66,8 @@ const truckSchema = z.object({
   capacity_tons: z.number().min(0.5, 'Enter valid capacity in tons'),
   odometer_km: z.number().min(0, 'Enter valid odometer reading'),
   status: z.enum(['available', 'on_trip', 'maintenance', 'inactive']),
+  insurance_expiry: z.string().optional(),
+  insurance_number: z.string().optional(),
 });
 
 type TruckFormData = z.infer<typeof truckSchema>;
@@ -94,10 +96,12 @@ const emptyTruckForm = {
   make: '',
   model: '',
   year: undefined as unknown as number,
-  type: '',
+  type: 'Prime Mover',
   capacity_tons: undefined as unknown as number,
   odometer_km: undefined as unknown as number,
-  status: '' as unknown as TruckFormData['status'],
+  status: 'available' as TruckFormData['status'],
+  insurance_expiry: '',
+  insurance_number: '',
 };
 
 const statusOptions = [
@@ -117,6 +121,7 @@ export default function TrucksPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
   const [couplingFilter, setCouplingFilter] = useState('all');
+  const [insuranceFilter, setInsuranceFilter] = useState('all');
   const [sort, setSort] = useState('reg_number');
   const [direction, setDirection] = useState<'asc' | 'desc'>('asc');
   const [searchInput, setSearchInput] = useState('');
@@ -131,6 +136,7 @@ export default function TrucksPage() {
   const [fleetTab, setFleetTab] = useState<'heads' | 'trailers'>('heads');
   const [coupleTruck, setCoupleTruck] = useState<Truck | null>(null);
   const [uncoupleTruck, setUncoupleTruck] = useState<Truck | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   React.useEffect(() => {
     const timer = setTimeout(() => {
@@ -142,7 +148,7 @@ export default function TrucksPage() {
 
   React.useEffect(() => {
     setPage(1);
-  }, [statusFilter, typeFilter, couplingFilter, sort, direction, perPage]);
+  }, [statusFilter, typeFilter, couplingFilter, insuranceFilter, sort, direction, perPage]);
 
   const { data, isLoading, isFetching, refetch, dataUpdatedAt } = useQuery<TruckListResponse>({
     queryKey: [
@@ -150,6 +156,7 @@ export default function TrucksPage() {
       statusFilter,
       typeFilter,
       couplingFilter,
+      insuranceFilter,
       sort,
       direction,
       search,
@@ -162,6 +169,7 @@ export default function TrucksPage() {
         search,
         type: typeFilter || undefined,
         coupled: couplingFilter || undefined,
+        insurance_alert: insuranceFilter || undefined,
         sort,
         direction,
         page,
@@ -248,30 +256,55 @@ export default function TrucksPage() {
       capacity_tons: Number(truck.capacity_tons),
       odometer_km: Number(truck.odometer_km),
       status: truck.status,
+      insurance_expiry: '',
+      insurance_number: '',
     });
     setSheetOpen(true);
   };
 
-  const onSubmit = (formData: TruckFormData) => {
-    if (editingTruck) {
-      updateMutation.mutate(formData);
-    } else {
-      createMutation.mutate(formData);
+  const onSubmit = async (formData: TruckFormData) => {
+    const { insurance_expiry, insurance_number, ...truckPayload } = formData;
+    setIsSaving(true);
+    try {
+      if (editingTruck) {
+        await api.put(`/trucks/${editingTruck.id}`, {
+          ...truckPayload,
+          version: editingTruck.version ?? 1,
+        });
+      } else {
+        const res = await api.post<{ data: Truck }>('/trucks', truckPayload);
+        const newId = (res as any)?.data?.id;
+        if (insurance_expiry && newId) {
+          await api.post('/compliance', {
+            truck_id: newId,
+            type: 'insurance',
+            expiry_date: insurance_expiry,
+            document_number: insurance_number || undefined,
+          });
+        }
+      }
+      await invalidateFleet();
+      toast.success(editingTruck ? 'Truck details updated successfully' : 'Truck registered into fleet successfully');
+      setSheetOpen(false);
+      setEditingTruck(null);
+      reset(emptyTruckForm);
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to save truck');
+    } finally {
+      setIsSaving(false);
     }
   };
-
-  const isSaving = createMutation.isPending || updateMutation.isPending;
   const hasActiveFilters =
-    statusFilter !== 'all' || typeFilter !== 'all' || couplingFilter !== 'all' || search.length > 0;
+    statusFilter !== 'all' || typeFilter !== 'all' || couplingFilter !== 'all' || insuranceFilter !== 'all' || search.length > 0;
 
   const resetFilters = () => {
     setStatusFilter('all');
     setTypeFilter('all');
     setCouplingFilter('all');
+    setInsuranceFilter('all');
     setSearchInput('');
     setSearch('');
-    setSort('reg_number');
-    setDirection('asc');
+    setPage(1);
   };
 
   const renderRowActions = (truck: Truck) => (
@@ -484,6 +517,21 @@ export default function TrucksPage() {
                 </div>
                 <div>
                   <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
+                    Insurance
+                  </label>
+                  <select
+                    value={insuranceFilter}
+                    onChange={(e) => setInsuranceFilter(e.target.value)}
+                    className="w-full h-9 px-2.5 rounded-lg border border-input bg-card text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                  >
+                    <option value="all">All insurance</option>
+                    <option value="alert">Expired / Expiring (alert)</option>
+                    <option value="expired">Expired only</option>
+                    <option value="expiring">Expiring soon (30 days)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
                     Sort By
                   </label>
                   <select
@@ -666,14 +714,25 @@ export default function TrucksPage() {
                   </thead>
                   <tbody className="divide-y divide-border">
                     {trucks.map((truck) => (
-                      <tr key={truck.id} className="hover:bg-muted/40 transition-colors">
+                      <tr key={truck.id} className={`hover:bg-muted/40 transition-colors ${truck.insurance_alert === 'expired' ? 'bg-destructive/5' : truck.insurance_alert === 'expiring' ? 'bg-amber-500/5' : ''}`}>
                         <td className="py-3.5 px-4">
-                          <Link
-                            href={`/trucks/${truck.id}`}
-                            className="font-mono font-bold text-sm text-primary hover:underline"
-                          >
-                            {truck.reg_number}
-                          </Link>
+                          <div className="flex items-center gap-2">
+                            <Link
+                              href={`/trucks/${truck.id}`}
+                              className={`font-mono font-bold text-sm hover:underline ${truck.insurance_alert === 'expired' ? 'text-destructive animate-pulse' : truck.insurance_alert === 'expiring' ? 'text-amber-600' : 'text-primary'}`}
+                            >
+                              {truck.reg_number}
+                            </Link>
+                            {truck.insurance_alert === 'expired' && (
+                              <span className="inline-flex items-center rounded-full bg-destructive/10 px-1.5 py-0.5 text-[10px] font-bold text-destructive animate-pulse">INS EXPIRED</span>
+                            )}
+                            {truck.insurance_alert === 'expiring' && (
+                              <span className="inline-flex items-center rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600">INS DUE</span>
+                            )}
+                          </div>
+                          {truck.insurance_expiry && truck.insurance_alert !== 'ok' && truck.insurance_alert !== 'none' && (
+                            <p className={`text-[10px] mt-0.5 ${truck.insurance_alert === 'expired' ? 'text-destructive' : 'text-amber-600'}`}>Insurance: {truck.insurance_expiry}</p>
+                          )}
                         </td>
                         <td className="py-3.5 px-4">
                           <p className="font-medium text-foreground">{truck.make} {truck.model}</p>
@@ -734,11 +793,16 @@ export default function TrucksPage() {
                       <div>
                         <Link
                           href={`/trucks/${truck.id}`}
-                          className="font-mono font-bold text-base text-primary hover:underline"
+                          className={`font-mono font-bold text-base hover:underline ${truck.insurance_alert === 'expired' ? 'text-destructive animate-pulse' : truck.insurance_alert === 'expiring' ? 'text-amber-600' : 'text-primary'}`}
                         >
                           {truck.reg_number}
                         </Link>
                         <p className="text-xs text-muted-foreground mt-0.5">{truck.make} {truck.model} ({truck.year})</p>
+                        {(truck.insurance_alert === 'expired' || truck.insurance_alert === 'expiring') && (
+                          <p className={`text-[10px] font-semibold mt-1 ${truck.insurance_alert === 'expired' ? 'text-destructive' : 'text-amber-600'}`}>
+                            {truck.insurance_alert === 'expired' ? 'Insurance expired' : 'Insurance expiring soon'}{truck.insurance_expiry ? ` (${truck.insurance_expiry})` : ''}
+                          </p>
+                        )}
                       </div>
                       <StatusBadge status={truck.status} />
                     </div>
@@ -887,7 +951,7 @@ export default function TrucksPage() {
                 </SheetDescription>
               </SheetHeader>
 
-              <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 py-4">
+              <form onSubmit={handleSubmit(onSubmit, () => toast.error('Please fix the highlighted fields.'))} className="space-y-4 py-4">
                 <div>
                   <label className="text-xs font-semibold text-foreground block mb-1">
                     Registration Plate (e.g. KDA 482B)
@@ -927,19 +991,39 @@ export default function TrucksPage() {
                       <p className="text-[11px] text-destructive mt-1">{errors.year.message}</p>
                     )}
                   </div>
-                  <div>
-                    <label className="text-xs font-semibold text-foreground block mb-1">Type</label>
-                    <select
-                      {...register('type')}
-                      className="w-full h-10 px-3 rounded-lg border border-input bg-card text-sm text-foreground shadow-sm focus:outline-none focus:ring-1 focus:ring-primary"
-                    >
-                      <option value="Prime Mover">Prime Mover</option>
-                      <option value="Flatbed">Flatbed</option>
-                      <option value="Box Truck">Box Truck</option>
-                      <option value="Tipper">Tipper</option>
-                      <option value="Tanker">Tanker</option>
-                    </select>
+                <div>
+                  <label className="text-xs font-semibold text-foreground block mb-1">Status</label>
+                  <select
+                    {...register('status')}
+                    className="w-full h-10 px-3 rounded-lg border border-input bg-card text-sm text-foreground shadow-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                  >
+                    <option value="available">Available</option>
+                    <option value="on_trip">On Trip</option>
+                    <option value="maintenance">In Maintenance</option>
+                    <option value="inactive">Inactive / Sold</option>
+                  </select>
+                </div>
+
+                {!editingTruck && (
+                  <div className="w-full min-w-0 rounded-xl border border-border bg-muted/20 p-4">
+                    <div className="mb-3 space-y-1">
+                      <p className="text-xs font-semibold text-foreground">Truck Insurance</p>
+                      <p className="text-[11px] text-muted-foreground leading-relaxed">
+                        Optional. Add expiry to get sidebar alerts (can also be added later in Compliance).
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 gap-4">
+                      <div className="min-w-0 space-y-1.5">
+                        <label className="text-xs font-medium text-foreground block">Insurance Expiry</label>
+                        <Input type="date" {...register('insurance_expiry')} className="block w-full min-w-0 max-w-full" />
+                      </div>
+                      <div className="min-w-0 space-y-1.5">
+                        <label className="text-xs font-medium text-foreground block">Policy No. <span className="text-muted-foreground font-normal">(optional)</span></label>
+                        <Input placeholder="e.g. POL-12345" {...register('insurance_number')} className="block w-full min-w-0 max-w-full" />
+                      </div>
+                    </div>
                   </div>
+                )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

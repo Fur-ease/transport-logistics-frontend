@@ -204,8 +204,9 @@ export default function TripsPage() {
     resolver: zodResolver(tripSchema),
   });
 
-  // Watch selected truck for availability/filtering (no auto-prefill of trip fields)
+  // Watch selected truck/driver for availability (no auto-prefill of trip fields)
   const selectedTruckId = watch('truck_id');
+  const selectedDriverId = watch('driver_id');
   const tripStartDate = watch('start_date');
   const tripEndDate = watch('end_date');
   const selectedTruck = trucksData?.data?.find((t) => t.id === Number(selectedTruckId));
@@ -218,6 +219,32 @@ export default function TripsPage() {
   const selectedTruckOption = truckOptions.find(
     (option) => option.truck.id === Number(selectedTruckId)
   );
+
+  const driverOptions = React.useMemo(() => {
+    const start = tripStartDate?.slice(0, 10) || new Date().toISOString().slice(0, 10);
+    const end = tripEndDate?.slice(0, 10) || start;
+    const active = activeTripsData?.data ?? [];
+    return (driversData?.data ?? [])
+      .map((d) => {
+        const conflict = active.find((t) => {
+          if (t.driver_id !== d.id) return false;
+          const tStart = t.start_date?.slice(0, 10);
+          if (!tStart) return false;
+          const tEnd = t.end_date?.slice(0, 10) ?? null;
+          return tStart <= end && (!tEnd || tEnd >= start);
+        });
+        const statusBlocked = d.status === 'on_leave' || d.status === 'inactive';
+        const disabled = !!conflict || statusBlocked;
+        const reason = conflict
+          ? `On trip ${conflict.reference}${conflict.end_date ? ` until ${conflict.end_date.slice(0, 10)}` : ''}`
+          : statusBlocked
+            ? `Driver ${d.status.replace('_', ' ')}`
+            : null;
+        return { driver: d, disabled, reason, rank: disabled ? 1 : 0 };
+      })
+      .sort((a, b) => a.rank - b.rank || a.driver.name.localeCompare(b.driver.name));
+  }, [driversData?.data, activeTripsData?.data, tripStartDate, tripEndDate]);
+  const selectedDriverOption = driverOptions.find((o) => o.driver.id === Number(selectedDriverId));
 
   const invalidateTrips = async () => {
     await syncFinancialState(queryClient);
@@ -308,6 +335,14 @@ export default function TripsPage() {
   };
 
   const onSubmit = async (formData: TripFormData) => {
+    if (selectedDriverOption?.disabled) {
+      toast.error(selectedDriverOption.reason || 'Selected driver is not available for these dates.');
+      return;
+    }
+    if (selectedTruckOption?.disabled) {
+      toast.error(selectedTruckOption.reason || 'Selected truck is not available for these dates.');
+      return;
+    }
     try {
       const documents: any[] = [];
 
@@ -963,14 +998,19 @@ export default function TripsPage() {
                   className="w-full h-10 px-3 rounded-lg border border-input bg-card text-sm text-foreground shadow-sm focus:outline-none focus:ring-1 focus:ring-primary"
                 >
                   <option value="">-- Driver --</option>
-                  {driversData?.data?.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name} ({d.licence_no})
+                  {driverOptions.map(({ driver: d, disabled, reason }) => (
+                    <option key={d.id} value={d.id} disabled={disabled}>
+                      {d.name} ({d.licence_no}){disabled && reason ? ` - ${reason}` : ''}
                     </option>
                   ))}
                 </select>
                 {errors.driver_id && (
                   <p className="text-[11px] text-destructive mt-1">{errors.driver_id.message}</p>
+                )}
+                {selectedDriverOption?.disabled && (
+                  <p className="text-[11px] text-destructive mt-1">
+                    {selectedDriverOption.reason}. Pick another driver or adjust the dates.
+                  </p>
                 )}
               </div>
               <div>
@@ -1322,7 +1362,7 @@ export default function TripsPage() {
               </Button>
               <Button
                 type="submit"
-                disabled={createMutation.isPending || !!selectedTruckOption?.disabled}
+                disabled={createMutation.isPending || !!selectedTruckOption?.disabled || !!selectedDriverOption?.disabled}
               >
                 {createMutation.isPending ? 'Scheduling...' : 'Dispatch Trip'}
               </Button>

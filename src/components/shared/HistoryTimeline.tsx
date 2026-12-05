@@ -16,12 +16,15 @@ interface HistoryTimelineProps {
 }
 
 export function HistoryTimeline({ auditableType, auditableId, title = 'Audit & Edit History' }: HistoryTimelineProps) {
-  const { data, isLoading, error } = useQuery<{ data: AuditLog[] }>({
-    queryKey: ['audit-logs', auditableType, auditableId],
-    queryFn: () => api.get<{ data: AuditLog[] }>(`/audit-logs?auditable_type=${auditableType}&auditable_id=${auditableId}`),
+  const [page, setPage] = React.useState(1);
+  const [perPage, setPerPage] = React.useState(10);
+  const { data, isLoading, error } = useQuery<any>({
+    queryKey: ['audit-logs', auditableType, auditableId, page, perPage],
+    queryFn: () => api.get<any>(`/audit-logs?auditable_type=${auditableType}&auditable_id=${auditableId}&page=${page}&per_page=${perPage}`),
   });
 
-  const logs = data?.data ?? [];
+  const logs: AuditLog[] = data?.data ?? [];
+  const meta = data?.meta ?? (data?.current_page ? { current_page: data.current_page, last_page: data.last_page, per_page: data.per_page, total: data.total, from: data.from, to: data.to } : null);
 
   if (isLoading) {
     return (
@@ -87,7 +90,7 @@ export function HistoryTimeline({ auditableType, auditableId, title = 'Audit & E
           <h3 className="text-sm font-semibold text-foreground">{title}</h3>
         </div>
         <span className="text-xs text-muted-foreground font-mono">
-          {logs.length} record{logs.length === 1 ? '' : 's'}
+          {(meta?.total ?? logs.length)} record{(meta?.total ?? logs.length) === 1 ? '' : 's'}
         </span>
       </div>
 
@@ -176,6 +179,23 @@ export function HistoryTimeline({ auditableType, auditableId, title = 'Audit & E
               </div>
             );
             })}
+          </div>
+        </div>
+      )}
+      {meta && (
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-2 pt-3 border-t border-border text-xs text-muted-foreground">
+          <span>Showing {meta.from ?? 0}-{meta.to ?? 0} of {meta.total}</span>
+          <div className="flex items-center gap-2">
+            <select
+              value={perPage}
+              onChange={(e) => { setPerPage(Number(e.target.value)); setPage(1); }}
+              className="h-7 px-2 rounded border border-input bg-card text-xs text-foreground"
+            >
+              {[10, 20, 50].map((n) => <option key={n} value={n}>{n} / page</option>)}
+            </select>
+            <button disabled={meta.current_page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="px-2 py-1 rounded border border-input disabled:opacity-40">Prev</button>
+            <span>Page {meta.current_page} of {meta.last_page}</span>
+            <button disabled={meta.current_page >= meta.last_page} onClick={() => setPage((p) => p + 1)} className="px-2 py-1 rounded border border-input disabled:opacity-40">Next</button>
           </div>
         </div>
       )}

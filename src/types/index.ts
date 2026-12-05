@@ -107,6 +107,8 @@ export interface Truck {
   total_trips?: number;
   completed_trips?: number;
   trips_count?: number;
+  insurance_expiry?: string | null;
+  insurance_alert?: 'expired' | 'expiring' | 'ok' | 'none';
   created_at?: string;
   updated_at?: string;
   current_assignment?: TruckTrailerAssignment | null;
