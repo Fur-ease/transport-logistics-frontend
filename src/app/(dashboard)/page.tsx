@@ -204,7 +204,7 @@ export default function DashboardPage() {
 
       {/* KPI Stat Cards Grid */}
       {isInitialLoad ? (
-        <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5 sm:gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-2.5 sm:gap-4">
           {[...Array(6)].map((_, i) => (
             <Card key={i} className="p-3.5 sm:p-4 space-y-2">
               <Skeleton className="h-3 sm:h-4 w-16 sm:w-20" />
@@ -214,7 +214,7 @@ export default function DashboardPage() {
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5 sm:gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-2.5 sm:gap-4">
           <StatCard
             title="Active Trips"
             value={stats?.kpis.active_trips ?? 0}

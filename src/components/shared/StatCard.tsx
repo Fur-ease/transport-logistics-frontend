@@ -25,13 +25,23 @@ export function StatCard({
   className,
   valueClassName,
 }: StatCardProps) {
+  const valueLen = String(value ?? '').length;
+  const responsiveValueSize =
+    valueLen >= 17
+      ? 'text-[13px] sm:text-lg xl:text-xl'
+      : valueLen >= 12
+      ? 'text-[15px] sm:text-xl xl:text-2xl'
+      : 'text-lg sm:text-2xl';
+
   return (
     <Card className={cn('overflow-hidden transition-all duration-200 hover:shadow-card-hover border-border/80', className)}>
       <CardContent className="p-3.5 sm:p-5">
         <div className="flex items-start justify-between gap-2 sm:gap-3">
-          <div className="space-y-0.5 sm:space-y-1 min-w-0">
-            <p className="text-[11px] sm:text-xs font-medium uppercase tracking-wider text-muted-foreground truncate">{title}</p>
-            <h3 className={cn('text-lg sm:text-2xl font-semibold tracking-tight text-foreground mt-1 sm:mt-2 tabular-nums break-words', valueClassName)}>
+          <div className="space-y-0.5 sm:space-y-1 min-w-0 flex-1">
+            <p className="text-[10px] sm:text-xs font-medium uppercase tracking-wider text-muted-foreground leading-tight line-clamp-2">
+              {title}
+            </p>
+            <h3 className={cn(responsiveValueSize, 'font-semibold tracking-tight text-foreground mt-1 sm:mt-2 tabular-nums leading-tight', valueClassName)}>
               {value}
             </h3>
           </div>
