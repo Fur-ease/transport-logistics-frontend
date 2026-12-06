@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useState } from 'react';
 import Link from 'next/link';
@@ -20,11 +20,8 @@ import {
   MoreHorizontal,
   SlidersHorizontal,
   PlayCircle,
-  FileText,
   CheckCircle2,
   AlertTriangle,
-  ChevronDown,
-  ChevronUp,
   Upload,
   Check,
   Container,
@@ -264,15 +261,6 @@ export default function TripsPage() {
   const [eirIsoOverride, setEirIsoOverride] = useState(false);
   const [eirIsoReason, setEirIsoReason] = useState('');
 
-  // Delivery Note collapsible state ("Add later" - Directive 6)
-  const [showDnSection, setShowDnSection] = useState(false);
-  const [dnNumber, setDnNumber] = useState('');
-  const [dnDeliveredAt, setDnDeliveredAt] = useState('');
-  const [dnReceiverName, setDnReceiverName] = useState('');
-  const [dnReceiverPhone, setDnReceiverPhone] = useState('');
-  const [dnLocation, setDnLocation] = useState('');
-  const [dnSigned, setDnSigned] = useState(false);
-  const [dnFile, setDnFile] = useState<File | null>(null);
 
   // Live ISO 6346 validation (Directive 11)
   const isoStatus = React.useMemo(() => {
@@ -291,8 +279,7 @@ export default function TripsPage() {
       setEirNumber('');
       setEirContainerNumber('');
       setEirFile(null);
-      setDnNumber('');
-      setDnFile(null);
+
     },
     onError: (err: Error) => {
       toast.error(err.message || 'Failed to create trip');
@@ -368,27 +355,6 @@ export default function TripsPage() {
           staged_tokens: tokens,
         });
       }
-
-      if (showDnSection && dnNumber.trim()) {
-        const tokens: string[] = [];
-        if (dnFile) {
-          const token = await stageUpload(dnFile);
-          tokens.push(token);
-        }
-
-        documents.push({
-          type: 'delivery_note',
-          document_number: dnNumber.trim(),
-          issued_date: formData.start_date,
-          delivered_at: dnDeliveredAt || undefined,
-          receiver_name: dnReceiverName.trim() || undefined,
-          receiver_phone: dnReceiverPhone.trim() || undefined,
-          delivery_location: dnLocation.trim() || undefined,
-          signed: dnSigned,
-          staged_tokens: tokens,
-        });
-      }
-
       createMutation.mutate({
         ...formData,
         is_container_trip: isContainerTrip,
@@ -485,8 +451,8 @@ export default function TripsPage() {
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-60" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-success" />
           </span>
-          Live dispatch data · auto-refresh every 30s
-          {dataUpdatedAt ? ` · updated ${new Date(dataUpdatedAt).toLocaleTimeString()}` : ''}
+          Live dispatch data Â· auto-refresh every 30s
+          {dataUpdatedAt ? ` Â· updated ${new Date(dataUpdatedAt).toLocaleTimeString()}` : ''}
         </span>
         <Button
           variant="ghost"
@@ -699,9 +665,9 @@ export default function TripsPage() {
                 </div>
 
                 <div>
-                  <p className="font-semibold text-sm text-foreground">{trip.origin} → {trip.destination}</p>
+                  <p className="font-semibold text-sm text-foreground">{trip.origin} â†’ {trip.destination}</p>
                   <p className="text-xs text-muted-foreground">
-                    {formatDate(trip.start_date)} {trip.end_date ? `to ${formatDate(trip.end_date)}` : '• Ongoing'}
+                    {formatDate(trip.start_date)} {trip.end_date ? `to ${formatDate(trip.end_date)}` : 'â€¢ Ongoing'}
                   </p>
                 </div>
 
@@ -717,7 +683,7 @@ export default function TripsPage() {
                   </div>
                   <div>
                     <span className="text-muted-foreground block text-[11px]">Driver</span>
-                    <span className="font-medium text-foreground">{trip.driver?.name || '—'}</span>
+                    <span className="font-medium text-foreground">{trip.driver?.name || 'â€”'}</span>
                   </div>
                   <div className="col-span-2">
                     <span className="text-muted-foreground block text-[11px]">Customer & Cargo</span>
@@ -809,9 +775,9 @@ export default function TripsPage() {
                     </div>
                   </td>
                   <td className="py-3.5 px-4">
-                    <p className="font-semibold text-foreground">{trip.origin} → {trip.destination}</p>
+                    <p className="font-semibold text-foreground">{trip.origin} â†’ {trip.destination}</p>
                     <p className="text-xs text-muted-foreground whitespace-nowrap">
-                      {formatDate(trip.start_date)} {trip.end_date ? `to ${formatDate(trip.end_date)}` : '• Ongoing'}
+                      {formatDate(trip.start_date)} {trip.end_date ? `to ${formatDate(trip.end_date)}` : 'â€¢ Ongoing'}
                     </p>
                   </td>
                   <td className="py-3.5 px-4">
@@ -872,7 +838,7 @@ export default function TripsPage() {
       {data && data.total > 0 && (
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-1">
           <p className="text-xs text-muted-foreground">
-            Showing <span className="font-semibold text-foreground">{data.from ?? 0}</span>–
+            Showing <span className="font-semibold text-foreground">{data.from ?? 0}</span>â€“
             <span className="font-semibold text-foreground">{data.to ?? 0}</span> of{' '}
             <span className="font-semibold text-foreground">{totalTrips}</span> trips
           </p>
@@ -938,8 +904,8 @@ export default function TripsPage() {
                 <option value="">-- Select fleet vehicle --</option>
                 {truckOptions.map(({ truck: t, disabled, reason, note }) => (
                   <option key={t.id} value={t.id} disabled={disabled}>
-                    {t.reg_number} — {t.make} {t.model}
-                    {disabled ? ` — ${reason}` : note ? ` — ${note}` : ` (${t.status})`}
+                    {t.reg_number} â€” {t.make} {t.model}
+                    {disabled ? ` â€” ${reason}` : note ? ` â€” ${note}` : ` (${t.status})`}
                   </option>
                 ))}
               </select>
@@ -1174,7 +1140,7 @@ export default function TripsPage() {
                         <label className="text-[11px] font-medium text-foreground">Container Number</label>
                         {isoStatus?.isValid && (
                           <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-success/15 text-success">
-                            ISO 6346 ✓
+                            ISO 6346 âœ“
                           </span>
                         )}
                       </div>
@@ -1187,7 +1153,7 @@ export default function TripsPage() {
                       />
                       {isoStatus && !isoStatus.isValid && isoStatus.expectedCheckDigit !== undefined && (
                         <p className="mt-1 text-[11px] text-muted-foreground">
-                          Note: ISO 6346 check digit would be {isoStatus.expectedCheckDigit} (optional — you can still save as entered).
+                          Note: ISO 6346 check digit would be {isoStatus.expectedCheckDigit} (optional â€” you can still save as entered).
                         </p>
                       )}
                     </div>
@@ -1244,106 +1210,6 @@ export default function TripsPage() {
                 </div>
               )}
 
-              {/* Delivery Note Collapsible (Directive 6: Add later) */}
-              <div className="p-3 rounded-xl border border-border bg-card">
-                <button
-                  type="button"
-                  onClick={() => setShowDnSection(!showDnSection)}
-                  className="w-full flex items-center justify-between text-left"
-                >
-                  <div className="flex items-center gap-2">
-                    <FileText className="h-4 w-4 text-muted-foreground" />
-                    <div>
-                      <span className="text-xs font-bold text-foreground">Delivery Note</span>
-                      <span className="ml-2 text-[10px] text-muted-foreground bg-secondary px-2 py-0.5 rounded-full">
-                        Typically recorded upon arrival
-                      </span>
-                    </div>
-                  </div>
-                  {showDnSection ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
-                </button>
-
-                {showDnSection && (
-                  <div className="pt-3 mt-3 border-t border-border space-y-2.5">
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="text-[11px] font-medium text-foreground block mb-0.5">Delivery Note #</label>
-                        <Input
-                          placeholder="e.g. DN-1042"
-                          value={dnNumber}
-                          onChange={(e) => setDnNumber(e.target.value)}
-                          className="h-8 text-xs font-mono"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[11px] font-medium text-foreground block mb-0.5">Delivery Date/Time</label>
-                        <Input
-                          type="datetime-local"
-                          value={dnDeliveredAt}
-                          onChange={(e) => setDnDeliveredAt(e.target.value)}
-                          className="h-8 text-xs"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="text-[11px] font-medium text-foreground block mb-0.5">Receiver Name</label>
-                        <Input
-                          placeholder="Receiver person name"
-                          value={dnReceiverName}
-                          onChange={(e) => setDnReceiverName(e.target.value)}
-                          className="h-8 text-xs"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[11px] font-medium text-foreground block mb-0.5">Receiver Phone</label>
-                        <Input
-                          placeholder="+2547..."
-                          value={dnReceiverPhone}
-                          onChange={(e) => setDnReceiverPhone(e.target.value)}
-                          className="h-8 text-xs"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="text-[11px] font-medium text-foreground block mb-0.5">Delivery Location / Warehouse</label>
-                      <Input
-                        placeholder="e.g. Bamburi Warehouse Bay 3"
-                        value={dnLocation}
-                        onChange={(e) => setDnLocation(e.target.value)}
-                        className="h-8 text-xs"
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-between pt-1">
-                      <label className="flex items-center gap-1.5 cursor-pointer text-xs font-medium text-foreground">
-                        <input
-                          type="checkbox"
-                          checked={dnSigned}
-                          onChange={(e) => setDnSigned(e.target.checked)}
-                          className="rounded border-input text-primary focus:ring-primary"
-                        />
-                        <span>Physical signature confirmed on delivery document</span>
-                      </label>
-                    </div>
-
-                    <div>
-                      <label className="text-[11px] font-medium text-foreground block mb-0.5">Attach Delivery Note Scan</label>
-                      <input
-                        type="file"
-                        accept=".pdf,.png,.jpg,.jpeg,.webp,.heic"
-                        onChange={(e) => setDnFile(e.target.files?.[0] || null)}
-                        className="text-xs text-muted-foreground file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-primary file:text-primary-foreground hover:file:opacity-90 cursor-pointer"
-                      />
-                      {dnFile && (
-                        <p className="text-[10px] text-success mt-0.5">Selected: {dnFile.name} ({(dnFile.size / 1024).toFixed(0)} KB)</p>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
             </div>
 
             <div>

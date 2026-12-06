@@ -50,18 +50,19 @@ export default function DocumentsRegisterPage() {
   const [typeFilter, setTypeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(25);
   const [previewFile, setPreviewFile] = useState<TripDocumentFile | null>(null);
   const [exporting, setExporting] = useState(false);
 
   const { data, isLoading } = useQuery<DocumentsResponse>({
-    queryKey: ['documents-register', search, typeFilter, statusFilter, page],
+    queryKey: ['documents-register', search, typeFilter, statusFilter, page, perPage],
     queryFn: () =>
-      api.get<DocumentsResponse>('/documents', {
+      api.get<DocumentsResponse>('/reports/documents', {
         search: search || undefined,
-        type: typeFilter || undefined,
-        status: statusFilter || undefined,
+        type: typeFilter !== 'all' ? typeFilter : undefined,
+        status: statusFilter !== 'all' ? statusFilter : undefined,
         page,
-        per_page: 25,
+        per_page: perPage,
       }),
   });
 
@@ -404,27 +405,34 @@ export default function DocumentsRegisterPage() {
       </Card>
 
       {/* Pagination */}
-      {meta && meta.last_page > 1 && (
-        <div className="flex justify-center items-center gap-2 pt-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={page <= 1}
-            onClick={() => setPage((p) => p - 1)}
-          >
-            Previous
-          </Button>
-          <span className="px-3 py-1 text-xs text-muted-foreground">
-            Page {meta.current_page} of {meta.last_page}
-          </span>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={page >= meta.last_page}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            Next
-          </Button>
+      {meta && meta.total > 0 && (
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-1 pt-2">
+          <p className="text-xs text-muted-foreground">
+            Showing <span className="font-semibold text-foreground">{(meta.current_page - 1) * meta.per_page + 1}</span>–
+            <span className="font-semibold text-foreground">{Math.min(meta.current_page * meta.per_page, meta.total)}</span> of{' '}
+            <span className="font-semibold text-foreground">{meta.total}</span> documents
+          </p>
+          <div className="flex items-center gap-2">
+            <label className="text-xs text-muted-foreground">Rows</label>
+            <select
+              value={perPage}
+              onChange={(e) => { setPerPage(Number(e.target.value)); setPage(1); }}
+              className="h-8 px-2 rounded-lg border border-input bg-card text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+            >
+              {[10, 25, 50, 100].map((n) => (
+                <option key={n} value={n}>{n}</option>
+              ))}
+            </select>
+            <Button size="sm" variant="outline" className="h-8 px-2" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+              Previous
+            </Button>
+            <span className="px-2 py-1 text-xs text-muted-foreground whitespace-nowrap">
+              Page {meta.current_page} of {meta.last_page}
+            </span>
+            <Button size="sm" variant="outline" className="h-8 px-2" disabled={page >= meta.last_page} onClick={() => setPage((p) => p + 1)}>
+              Next
+            </Button>
+          </div>
         </div>
       )}
 

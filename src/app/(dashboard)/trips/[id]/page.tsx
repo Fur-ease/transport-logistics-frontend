@@ -160,6 +160,8 @@ export default function TripDetailPage() {
   const [returnedAmount, setReturnedAmount] = useState<number | ''>('');
 
   const [activeTab, setActiveTab] = useState<'overview' | 'documents'>('overview');
+  const [docPage, setDocPage] = useState(1);
+  const [docPerPage, setDocPerPage] = useState(10);
   // Document state
   const [addDocOpen, setAddDocOpen] = useState(false);
   const [addDocType, setAddDocType] = useState<'delivery_note' | 'container_interchange'>('container_interchange');
@@ -221,12 +223,25 @@ export default function TripDetailPage() {
     refetchInterval: LIVE_REFETCH_MS,
   });
 
-  // Advancement C: Missing entries query for this trip
-  const { data: tripIssuesResponse } = useQuery<{ data: Array<{ id: number; rule_key: string }> }>({
+  // Missing entries for this trip (real scan results)
+  const { data: tripIssuesResponse } = useQuery<{ data: Array<{ id: string | number; rule: string; title?: string; description?: string; category?: string; severity?: string }> }>({
     queryKey: ['trip-issues', tripId],
     queryFn: () => api.get(`/missing-entries?trip_id=${tripId}&status=open`),
+    refetchInterval: LIVE_REFETCH_MS,
   });
   const tripIssues = tripIssuesResponse?.data || [];
+  const issueLabel = (rule: string, title?: string) => {
+    const map: Record<string, string> = {
+      delivery_note_missing: 'Delivery note is missing',
+      delivery_note_unsigned_or_no_file: 'Delivery note not signed or scan not uploaded',
+      interchange_missing: 'Gate-out EIR is missing',
+      document_no_file: 'A document has no scanned copy',
+      document_duplicate_number_attempt: 'Document number override was used',
+      interchange_no_return: 'Container not returned (Gate-In missing)',
+      container_free_days_ending: 'Container free days ending/expired',
+    };
+    return map[rule] || title || rule.replace(/_/g, ' ');
+  };
 
   // Fetch all trips list for reassignment target select
   const { data: allTripsData } = useQuery<{ data: Trip[] }>({
@@ -239,6 +254,10 @@ export default function TripDetailPage() {
     queryFn: () => api.get<{ data: TripDocument[] }>(`/trips/${tripId}/documents`),
   });
   const documents = docsData?.data ?? [];
+  const docTotal = documents.length;
+  const docLastPage = Math.max(1, Math.ceil(docTotal / docPerPage));
+  const docPageSafe = Math.min(docPage, docLastPage);
+  const pagedDocuments = documents.slice((docPageSafe - 1) * docPerPage, docPageSafe * docPerPage);
 
   const trip = tripData?.data;
   const pnl = pnlData?.data;
@@ -560,20 +579,32 @@ export default function TripDetailPage() {
         </Button>
       </div>
 
-      {/* Advancement C: Missing entries warning banner */}
+      {/* Missing entries warning banner */}
       {tripIssues.length > 0 && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-950 dark:text-amber-200 text-xs">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
-            <span>
-              <strong>Data Quality Warning:</strong> {tripIssues.length} entry issue{tripIssues.length > 1 ? 's' : ''} detected on this trip. Profit sheet calculations may be incomplete.
-            </span>
+        <div className="flex flex-col gap-3 p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-950 dark:text-amber-200 text-xs">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div className="flex items-start gap-2 min-w-0">
+              <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="font-semibold">Missing information on this trip ({tripIssues.length})</p>
+                <p className="text-[11px] mt-0.5 text-amber-900/80 dark:text-amber-100/80">Fix these so records and profit are complete:</p>
+                <ul className="mt-2 space-y-1 list-disc pl-4">
+                  {tripIssues.slice(0, 4).map((issue) => (
+                    <li key={String(issue.id)} className="text-[11px]">
+                      <span className="font-medium">{issueLabel(issue.rule, issue.title)}</span>
+                      {issue.description ? <span className="text-amber-900/70 dark:text-amber-100/70"> — {issue.description}</span> : null}
+                    </li>
+                  ))}
+                  {tripIssues.length > 4 && <li className="text-[11px]">+{tripIssues.length - 4} more</li>}
+                </ul>
+              </div>
+            </div>
+            <Button asChild size="sm" variant="outline" className="border-amber-500/40 hover:bg-amber-500/10 shrink-0 h-7 text-xs self-start">
+              <Link href={`/operations/missing-entries?trip_id=${tripId}&status=open`}>
+                <span>Review &amp; Fix</span>
+              </Link>
+            </Button>
           </div>
-          <Button asChild size="sm" variant="outline" className="border-amber-500/40 hover:bg-amber-500/10 shrink-0 h-7 text-xs">
-            <Link href={`/operations/missing-entries?trip_id=${tripId}&status=open`}>
-              <span>Review &amp; Fix</span>
-            </Link>
-          </Button>
         </div>
       )}
 
@@ -1266,7 +1297,7 @@ export default function TripDetailPage() {
             </div>
           ) : (
             <div className="space-y-3">
-              {documents.map((doc) => {
+              {pagedDocuments.map((doc) => {
                 const isEir = doc.type === 'container_interchange';
                 const isVerified = doc.status === 'verified';
                 const canManage = user?.role === 'owner' || user?.role === 'manager';
@@ -1418,6 +1449,24 @@ export default function TripDetailPage() {
                   </Card>
                 );
               })}
+              {docTotal > 0 && (
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-border text-xs text-muted-foreground">
+                  <span>Showing {(docPageSafe - 1) * docPerPage + 1}-{Math.min(docPageSafe * docPerPage, docTotal)} of {docTotal} documents</span>
+                  <div className="flex items-center gap-2">
+                    <label>Rows</label>
+                    <select
+                      value={docPerPage}
+                      onChange={(e) => { setDocPerPage(Number(e.target.value)); setDocPage(1); }}
+                      className="h-8 px-2 rounded-lg border border-input bg-card text-xs text-foreground"
+                    >
+                      {[5, 10, 20, 50].map((n) => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                    <Button size="sm" variant="outline" className="h-8 px-2" disabled={docPageSafe <= 1} onClick={() => setDocPage((p) => Math.max(1, p - 1))}>Previous</Button>
+                    <span className="whitespace-nowrap">Page {docPageSafe} of {docLastPage}</span>
+                    <Button size="sm" variant="outline" className="h-8 px-2" disabled={docPageSafe >= docLastPage} onClick={() => setDocPage((p) => p + 1)}>Next</Button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
