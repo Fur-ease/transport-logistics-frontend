@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState } from 'react';
 import Link from 'next/link';
@@ -25,6 +25,8 @@ import {
   Upload,
   Check,
   Container,
+  Eye,
+  FileText,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -33,6 +35,7 @@ import { MoneyText } from '@/components/shared/MoneyText';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { EditTripSheet } from '@/components/shared/EditTripSheet';
+import { DocumentPreviewDialog } from '@/components/shared/DocumentPreviewDialog';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import {
@@ -58,7 +61,7 @@ import { buildTruckOptions } from '@/lib/truckAvailability';
 import { formatDate } from '@/lib/formatters';
 import { validateIso6346, normalizeContainerNumber } from '@/lib/iso6346';
 import { useAuth } from '@/components/providers/AuthProvider';
-import { Trip, Truck as TruckType, Driver, Customer, StagedUploadResponse } from '@/types';
+import { Trip, Truck as TruckType, Driver, Customer, StagedUploadResponse, TripDocumentFile } from '@/types';
 
 const tripSchema = z.object({
   truck_id: z.number().min(1, 'Please select a truck'),
@@ -121,6 +124,8 @@ export default function TripsPage() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editTrip, setEditTrip] = useState<Trip | null>(null);
   const [tripToDelete, setTripToDelete] = useState<Trip | null>(null);
+  const [previewFile, setPreviewFile] = useState<TripDocumentFile | null>(null);
+  const [previewTitle, setPreviewTitle] = useState<string | undefined>(undefined);
 
   React.useEffect(() => {
     const timer = setTimeout(() => {
@@ -315,6 +320,12 @@ export default function TripsPage() {
   });
 
   const stageUpload = async (file: File): Promise<string> => {
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      throw new Error('Only PDF documents can be uploaded.');
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      throw new Error('PDF exceeds the 10 MB limit.');
+    }
     const fd = new FormData();
     fd.append('file', file);
     const res = await api.upload<StagedUploadResponse>('/uploads/stage', fd);
@@ -401,6 +412,12 @@ export default function TripsPage() {
           <Link href={`/trips/${trip.id}`} className="flex items-center gap-2">
             <ArrowUpRight className="h-3.5 w-3.5" />
             View P&L details
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href={`/trips/${trip.id}?tab=documents`} className="flex items-center gap-2">
+            <FileText className="h-3.5 w-3.5" />
+            View documents
           </Link>
         </DropdownMenuItem>
         {canManage && (
@@ -697,23 +714,42 @@ export default function TripsPage() {
                 {/* Documents tags */}
                 {trip.documents && trip.documents.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
-                    {trip.documents.map((d) => (
-                      <span
-                        key={d.id}
-                        className="inline-flex items-center gap-1 font-mono px-1.5 py-0.5 rounded bg-secondary text-foreground text-[10px]"
-                      >
-                        {d.type === 'delivery_note' ? 'DN' : 'EIR'}: {d.document_number}
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            d.status === 'verified'
-                              ? 'bg-success'
-                              : d.status === 'received'
-                                ? 'bg-primary'
-                                : 'bg-warning'
-                          }`}
-                        />
-                      </span>
-                    ))}
+                    {trip.documents.map((d) => {
+                      const docFiles = d.files?.length ? d.files : (d.current_files ?? []);
+                      const firstFile = docFiles[0];
+                      return firstFile ? (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => {
+                            setPreviewTitle(`${trip.reference} · ${d.document_number}`);
+                            setPreviewFile(firstFile);
+                          }}
+                          className="inline-flex items-center gap-1 font-mono px-2 py-0.5 rounded bg-primary/10 text-primary hover:bg-primary/20 text-[10px] transition-colors"
+                          title={`Preview ${d.document_number}`}
+                        >
+                          <Eye className="h-3 w-3" />
+                          {d.type === 'delivery_note' ? 'DN' : 'EIR'}: {d.document_number}
+                        </button>
+                      ) : (
+                        <Link
+                          key={d.id}
+                          href={`/trips/${trip.id}?tab=documents`}
+                          className="inline-flex items-center gap-1 font-mono px-1.5 py-0.5 rounded bg-secondary text-foreground hover:bg-secondary/80 text-[10px]"
+                        >
+                          {d.type === 'delivery_note' ? 'DN' : 'EIR'}: {d.document_number}
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              d.status === 'verified'
+                                ? 'bg-success'
+                                : d.status === 'received'
+                                  ? 'bg-primary'
+                                  : 'bg-warning'
+                            }`}
+                          />
+                        </Link>
+                      );
+                    })}
                   </div>
                 )}
 
@@ -796,24 +832,57 @@ export default function TripsPage() {
                   <td className="py-3.5 px-4">
                     <div className="flex flex-col gap-1 text-[11px]">
                       {trip.documents && trip.documents.length > 0 ? (
-                        trip.documents.map((d) => (
-                          <span
-                            key={d.id}
-                            className="inline-flex items-center gap-1 font-mono px-1.5 py-0.5 rounded bg-secondary text-foreground text-[10px]"
-                          >
-                            {d.type === 'delivery_note' ? 'DN' : 'EIR'}: {d.document_number}
-                            <span
-                              className={`w-1.5 h-1.5 rounded-full ${d.status === 'verified'
-                                ? 'bg-success'
-                                : d.status === 'received'
-                                  ? 'bg-primary'
-                                  : 'bg-warning'
-                                }`}
-                            />
-                          </span>
-                        ))
+                        trip.documents.map((d) => {
+                          const docFiles = d.files?.length ? d.files : (d.current_files ?? []);
+                          const firstFile = docFiles[0];
+                          return firstFile ? (
+                            <button
+                              key={d.id}
+                              type="button"
+                              onClick={() => {
+                                setPreviewTitle(`${trip.reference} · ${d.document_number}`);
+                                setPreviewFile(firstFile);
+                              }}
+                              className="inline-flex items-center gap-1 font-mono px-1.5 py-0.5 rounded bg-primary/10 text-primary hover:bg-primary/20 text-[10px] w-fit transition-colors"
+                              title={`View PDF for ${d.document_number}`}
+                            >
+                              <Eye className="h-3 w-3 shrink-0" />
+                              <span>{d.type === 'delivery_note' ? 'DN' : 'EIR'}: {d.document_number}</span>
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${d.status === 'verified'
+                                  ? 'bg-success'
+                                  : d.status === 'received'
+                                    ? 'bg-primary'
+                                    : 'bg-warning'
+                                  }`}
+                              />
+                            </button>
+                          ) : (
+                            <Link
+                              key={d.id}
+                              href={`/trips/${trip.id}?tab=documents`}
+                              className="inline-flex items-center gap-1 font-mono px-1.5 py-0.5 rounded bg-secondary text-foreground hover:bg-secondary/80 text-[10px] w-fit"
+                              title="Open trip documents"
+                            >
+                              <span>{d.type === 'delivery_note' ? 'DN' : 'EIR'}: {d.document_number}</span>
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${d.status === 'verified'
+                                  ? 'bg-success'
+                                  : d.status === 'received'
+                                    ? 'bg-primary'
+                                    : 'bg-warning'
+                                  }`}
+                              />
+                            </Link>
+                          );
+                        })
                       ) : (
-                        <span className="text-muted-foreground text-xs italic">Pending</span>
+                        <Link
+                          href={`/trips/${trip.id}?tab=documents`}
+                          className="text-muted-foreground hover:text-primary text-xs italic hover:underline"
+                        >
+                          Add docs
+                        </Link>
                       )}
                     </div>
                   </td>
@@ -1195,10 +1264,10 @@ export default function TripsPage() {
                     </div>
 
                     <div>
-                      <label className="text-[11px] font-medium text-foreground block mb-0.5">Attach Scan / Photo (Max 10MB)</label>
+                      <label className="text-[11px] font-medium text-foreground block mb-0.5">Attach Scanned PDF (Max 10MB)</label>
                       <input
                         type="file"
-                        accept=".pdf,.png,.jpg,.jpeg,.webp,.heic"
+                        accept=".pdf,application/pdf"
                         onChange={(e) => setEirFile(e.target.files?.[0] || null)}
                         className="text-xs text-muted-foreground file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-primary file:text-primary-foreground hover:file:opacity-90 cursor-pointer"
                       />
@@ -1257,6 +1326,15 @@ export default function TripsPage() {
         confirmLabel="Delete Trip"
         onConfirm={() => tripToDelete && deleteMutation.mutate(tripToDelete)}
         isLoading={deleteMutation.isPending}
+      />
+
+      <DocumentPreviewDialog
+        file={previewFile}
+        documentTitle={previewTitle}
+        onClose={() => {
+          setPreviewFile(null);
+          setPreviewTitle(undefined);
+        }}
       />
     </div>
   );

@@ -295,7 +295,7 @@ export default function MissingEntriesPage() {
             <div className="divide-y divide-border">
               {paged.map((issue) => {
                 const help = RULE_HELP[issue.rule];
-                const fixHref = issue.trip_id ? `/trips/${issue.trip_id}` : '/trips';
+                const fixHref = issue.trip_id ? `/trips/${issue.trip_id}?tab=documents` : '/trips';
                 return (
                   <div key={issue.id} className="p-4 hover:bg-muted/30 transition-colors">
                     <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
