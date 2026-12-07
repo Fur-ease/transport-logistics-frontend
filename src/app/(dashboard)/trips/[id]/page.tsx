@@ -399,6 +399,12 @@ export default function TripDetailPage() {
   });
 
   const stageFile = async (file: File): Promise<string> => {
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      throw new Error('Only PDF documents can be uploaded.');
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      throw new Error('PDF exceeds the 10 MB limit.');
+    }
     const fd = new FormData();
     fd.append('file', file);
     const res = await api.upload<StagedUploadResponse>('/uploads/stage', fd);
@@ -411,7 +417,7 @@ export default function TripDetailPage() {
       if (docFile) token = await stageFile(docFile);
       return api.post(`/trips/${tripId}/documents`, {
         ...payload,
-        ...(token ? { staged_file_token: token } : {}),
+        ...(token ? { staged_tokens: [token] } : {}),
       });
     },
     onSuccess: () => {
@@ -465,7 +471,7 @@ export default function TripDetailPage() {
   const uploadFileMutation = useMutation({
     mutationFn: async ({ docId, file }: { docId: number; file: File }) => {
       const token = await stageFile(file);
-      return api.post(`/trips/${tripId}/documents/${docId}/files`, { staged_file_token: token });
+      return api.post(`/trips/${tripId}/documents/${docId}/files`, { staged_token: token });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['trip-documents', tripId] });
@@ -1386,11 +1392,11 @@ export default function TripDetailPage() {
                             <div className="pt-1">
                               <label className="inline-flex items-center gap-1.5 cursor-pointer text-xs text-primary hover:underline font-medium">
                                 <Upload className="h-3 w-3" />
-                                <span>Upload scanned copy</span>
+                                <span>Upload scanned PDF (max 10 MB)</span>
                                 <input
                                   type="file"
                                   className="hidden"
-                                  accept=".pdf,.jpg,.jpeg,.png,.heic,.webp"
+                                  accept=".pdf,application/pdf"
                                   onChange={(e) => {
                                     const file = e.target.files?.[0];
                                     if (file) {
@@ -1586,11 +1592,11 @@ export default function TripDetailPage() {
 
                 <div>
                   <label className="text-xs font-semibold text-foreground block mb-1">
-                    Attach Scanned Document (PDF / Image)
+                    Attach Scanned Document (PDF only, max 10 MB)
                   </label>
                   <input
                     type="file"
-                    accept=".pdf,.jpg,.jpeg,.png,.heic,.webp"
+                    accept=".pdf,application/pdf"
                     onChange={(e) => setDocFile(e.target.files?.[0] ?? null)}
                     className="block w-full text-xs text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-xs file:font-medium hover:file:bg-secondary/80"
                   />
