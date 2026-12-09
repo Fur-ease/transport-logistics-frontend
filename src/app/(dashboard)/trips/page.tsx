@@ -973,8 +973,8 @@ export default function TripsPage() {
                 <option value="">-- Select fleet vehicle --</option>
                 {truckOptions.map(({ truck: t, disabled, reason, note }) => (
                   <option key={t.id} value={t.id} disabled={disabled}>
-                    {t.reg_number} â€” {t.make} {t.model}
-                    {disabled ? ` â€” ${reason}` : note ? ` â€” ${note}` : ` (${t.status})`}
+                    {t.reg_number} - {t.make} {t.model}
+                    {disabled ? ` - ${reason}` : note ? ` - ${note}` : ` (${t.status})`}
                   </option>
                 ))}
               </select>

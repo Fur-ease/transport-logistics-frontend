@@ -55,7 +55,7 @@ export function buildTruckOptions(
           conflict.end_date ? ` until ${conflict.end_date.slice(0, 10)}` : ''
         }`;
       } else if (truck.status === 'on_trip') {
-        note = 'On trip — free for selected dates';
+        note = 'On trip - free for selected dates';
       }
 
       if (isCurrent) {
