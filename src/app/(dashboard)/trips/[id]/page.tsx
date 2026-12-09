@@ -517,13 +517,13 @@ export default function TripDetailPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <PageHeader
         title={
           <span>{trip.reference} {trip.origin} to {trip.destination}</span>
         }
         description={
-          <p className="text-sm md:text-base font-medium text-foreground mt-1 max-w-3xl">
+          <p className="text-xs sm:text-sm md:text-base font-medium text-foreground mt-1 max-w-3xl">
             {trip.customer?.name} • Cargo: {trip.cargo_description} ({trip.cargo_weight_tons} tons) • Agreed: {formatKES(trip.agreed_rate)}{(trip.credit_note_amount ?? 0) > 0 ? ` • CN: ${formatKES(trip.credit_note_amount ?? 0)} • Net: ${formatKES(trip.net_revenue ?? trip.agreed_rate)}` : ''}
           </p>
         }
@@ -532,7 +532,7 @@ export default function TripDetailPage() {
           { label: trip.reference },
         ]}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <Button
               variant="secondary"
               size="sm"
@@ -587,7 +587,7 @@ export default function TripDetailPage() {
         }
       />
 
-      <div className="flex items-center justify-between gap-3 text-[11px] text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
           <span className="relative flex h-2 w-2">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-60" />
@@ -641,7 +641,7 @@ export default function TripDetailPage() {
       )}
 
       {/* Stepper tracking Trip Lifecycle */}
-      <Card className="p-4 bg-card">
+      <Card className="p-3 sm:p-4 bg-card">
         <TripStepper currentStatus={trip.status} />
       </Card>
 
@@ -714,56 +714,56 @@ export default function TripDetailPage() {
       </div>
 
       {activeTab === 'overview' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
           {/* Left 2 Cols: Details & Route */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="lg:col-span-2 space-y-4 sm:space-y-6">
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-base flex items-center justify-between">
+                <CardTitle className="text-base flex items-center justify-between gap-2">
                   <span>Dispatch Summary</span>
                   <StatusBadge status={trip.status} />
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 text-xs">
-                  <div className="p-3 rounded-lg bg-secondary/50 border border-border">
+                <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 text-xs">
+                  <div className="p-2.5 sm:p-3 rounded-lg bg-secondary/50 border border-border min-w-0">
                     <span className="text-muted-foreground block text-[11px] mb-1">Truck Assigned</span>
-                    <Link href={`/trucks/${trip.truck_id}`} className="font-mono font-bold text-sm text-primary hover:underline">
+                    <Link href={`/trucks/${trip.truck_id}`} className="font-mono font-bold text-xs sm:text-sm text-primary hover:underline break-all">
                       {trip.truck?.reg_number}
                     </Link>
-                    <p className="text-muted-foreground mt-0.5">{trip.truck?.make} {trip.truck?.model}</p>
+                    <p className="text-muted-foreground mt-0.5 truncate">{trip.truck?.make} {trip.truck?.model}</p>
                     {trip.trailer && (
-                      <p className="font-mono text-[11px] text-muted-foreground mt-1">
+                      <p className="font-mono text-[11px] text-muted-foreground mt-1 truncate">
                         Trailer {trip.trailer.reg_number}
                       </p>
                     )}
                   </div>
 
-                  <div className="p-3 rounded-lg bg-secondary/50 border border-border">
+                  <div className="p-2.5 sm:p-3 rounded-lg bg-secondary/50 border border-border min-w-0">
                     <span className="text-muted-foreground block text-[11px] mb-1">Driver</span>
-                    <p className="font-semibold text-sm text-foreground">{trip.driver?.name}</p>
-                    <p className="text-muted-foreground mt-0.5">{trip.driver?.phone}</p>
+                    <p className="font-semibold text-xs sm:text-sm text-foreground truncate">{trip.driver?.name}</p>
+                    <p className="text-muted-foreground mt-0.5 truncate">{trip.driver?.phone}</p>
                   </div>
 
-                  <div className="p-3 rounded-lg bg-secondary/50 border border-border">
+                  <div className="p-2.5 sm:p-3 rounded-lg bg-secondary/50 border border-border min-w-0">
                     <span className="text-muted-foreground block text-[11px] mb-1">Customer</span>
-                    <p className="font-semibold text-sm text-foreground">{trip.customer?.name}</p>
-                    <p className="text-muted-foreground mt-0.5">{trip.customer?.phone}</p>
+                    <p className="font-semibold text-xs sm:text-sm text-foreground truncate">{trip.customer?.name}</p>
+                    <p className="text-muted-foreground mt-0.5 truncate">{trip.customer?.phone}</p>
                   </div>
 
-                  <div className="p-3 rounded-lg bg-secondary/50 border border-border">
+                  <div className="p-2.5 sm:p-3 rounded-lg bg-secondary/50 border border-border min-w-0">
                     <span className="text-muted-foreground block text-[11px] mb-1">Distance Logged</span>
-                    <p className="font-mono font-bold text-sm text-foreground tabular-nums">
+                    <p className="font-mono font-bold text-xs sm:text-sm text-foreground tabular-nums">
                       {formatKm(trip.total_distance_km)}
                     </p>
-                    <p className="text-muted-foreground mt-0.5 font-mono text-[11px]">
+                    <p className="text-muted-foreground mt-0.5 font-mono text-[10px] sm:text-[11px] truncate">
                       {trip.start_odometer} to {trip.end_odometer ?? '...'}
                     </p>
                   </div>
 
-                  <div className="p-3 rounded-lg bg-secondary/50 border border-border">
+                  <div className="p-2.5 sm:p-3 rounded-lg bg-secondary/50 border border-border col-span-2 sm:col-span-1 min-w-0">
                     <span className="text-muted-foreground block text-[11px] mb-1">Trip Dates</span>
-                    <p className="font-semibold text-sm text-foreground">Start: {formatDate(trip.start_date)}</p>
+                    <p className="font-semibold text-xs sm:text-sm text-foreground">Start: {formatDate(trip.start_date)}</p>
                     <p className="text-muted-foreground mt-0.5">End: {trip.end_date ? formatDate(trip.end_date) : 'Not set'}</p>
                   </div>
                 </div>
@@ -778,10 +778,10 @@ export default function TripDetailPage() {
 
             {/* Uploaded Trip Documents Summary Card */}
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
-                <div>
+              <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3">
+                <div className="min-w-0">
                   <CardTitle className="text-base flex items-center gap-2">
-                    <FileText className="h-4 w-4 text-primary" />
+                    <FileText className="h-4 w-4 text-primary shrink-0" />
                     <span>Trip Documents ({documents.length})</span>
                   </CardTitle>
                   <CardDescription className="text-xs">
@@ -792,6 +792,7 @@ export default function TripDetailPage() {
                   <Button
                     size="sm"
                     variant="outline"
+                    className="w-full sm:w-auto"
                     onClick={() => setActiveTab('documents')}
                   >
                     Manage Documents
@@ -927,14 +928,14 @@ export default function TripDetailPage() {
               </Card>
             ) : (
               <Card>
-                <CardHeader className="flex flex-row items-center justify-between pb-3">
-                  <div>
+                <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3">
+                  <div className="min-w-0">
                     <CardTitle className="text-base">Trip Direct Expenses</CardTitle>
-                    <CardDescription>
+                    <CardDescription className="text-xs">
                       Fuel, driver per diems, tolls, cess, and emergency repairs incurred on this trip
                     </CardDescription>
                   </div>
-                  <Button size="sm" onClick={openAddExpenseModal}>
+                  <Button size="sm" className="w-full sm:w-auto shrink-0" onClick={openAddExpenseModal}>
                     <Plus className="mr-1.5 h-4 w-4" />
                     <span>Add Expense</span>
                   </Button>
@@ -1269,11 +1270,11 @@ export default function TripDetailPage() {
           </div>
 
           {/* Right 1 Col: Trip P&L Card & Driver Advance Settlement */}
-          <div className="space-y-6">
+          <div className="space-y-4 sm:space-y-6">
             {/* Official Trip P&L Card */}
             <Card className="border-primary/30">
               <CardHeader className="bg-primary/5 pb-3 border-b border-border">
-                <CardTitle className="text-base text-primary flex items-center justify-between">
+                <CardTitle className="text-base text-primary flex flex-wrap items-center justify-between gap-2">
                   <span>Trip Financial P&L</span>
                   <span className="text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-primary text-white">
                     Contribution
@@ -1283,16 +1284,16 @@ export default function TripDetailPage() {
                   Live revenue vs approved direct expense reconciliation
                 </CardDescription>
               </CardHeader>
-              <CardContent className="p-5 space-y-4 text-xs">
-                <div className="flex items-center justify-between py-2 border-b border-border/60">
+              <CardContent className="p-3.5 sm:p-5 space-y-3 sm:space-y-4 text-xs">
+                <div className="flex items-center justify-between gap-2 py-2 border-b border-border/60">
                   <span className="text-muted-foreground font-medium">Agreed Revenue</span>
                   <MoneyText amount={pnl?.agreed_revenue ?? trip.agreed_rate} size="base" />
                 </div>
-                <div className="flex items-center justify-between py-2 border-b border-border/60">
+                <div className="flex items-center justify-between gap-2 py-2 border-b border-border/60">
                   <span className="text-muted-foreground font-medium">Credit Notes</span>
                   <MoneyText amount={pnl?.credit_note_amount ?? trip.credit_note_amount ?? 0} variant="negative" size="base" />
                 </div>
-                <div className="flex items-center justify-between py-2 border-b border-border/60">
+                <div className="flex items-center justify-between gap-2 py-2 border-b border-border/60">
                   <span className="text-muted-foreground font-medium">Net Revenue</span>
                   <MoneyText amount={pnl?.revenue ?? trip.net_revenue ?? trip.agreed_rate} size="lg" />
                 </div>
@@ -1320,20 +1321,20 @@ export default function TripDetailPage() {
                       </div>
                     );
                   })()}
-                  <div className="flex justify-between font-semibold text-destructive pt-2 border-t border-border/40">
+                  <div className="flex items-center justify-between gap-2 font-semibold text-destructive pt-2 border-t border-border/40">
                     <span>Total Direct Costs</span>
                     <MoneyText amount={pnl?.approved_direct_costs ?? 0} variant="negative" size="base" />
                   </div>
                 </div>
                 {/* Contribution Highlight Box */}
-                <div className="p-4 rounded-xl bg-success-bg/80 border border-success/30 text-success-foreground space-y-1">
-                  <div className="flex items-center justify-between">
+                <div className="p-3.5 sm:p-4 rounded-xl bg-success-bg/80 border border-success/30 text-success-foreground space-y-1">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
                     <span className="text-xs uppercase font-bold tracking-wider">Trip Contribution</span>
-                    <span className="font-mono text-xl font-bold">
+                    <span className="font-mono text-base sm:text-xl font-bold tabular-nums">
                       {formatKES(pnl?.contribution ?? trip.contribution)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-success font-medium">
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-success font-medium">
                     <span>Contribution Margin</span>
                     <span>{pnl?.contribution_margin_pct ?? 0}%</span>
                   </div>
@@ -1349,7 +1350,7 @@ export default function TripDetailPage() {
             {/* Driver Advance Settlement Panel */}
             <Card>
               <CardHeader className="pb-3 border-b border-border">
-                <CardTitle className="text-base flex items-center justify-between">
+                <CardTitle className="text-base flex flex-wrap items-center justify-between gap-2">
                   <span>Driver Advance Trail</span>
                   {trip.advances && trip.advances[0] && (
                     <StatusBadge status={trip.advances[0].status} />
@@ -1359,23 +1360,23 @@ export default function TripDetailPage() {
                   Settlement trail: advance given → accepted expenses → returned balance
                 </CardDescription>
               </CardHeader>
-              <CardContent className="p-5 text-xs space-y-3">
+              <CardContent className="p-3.5 sm:p-5 text-xs space-y-3">
                 {trip.advances && trip.advances.length > 0 ? (
                   trip.advances.map((adv) => (
                     <div key={adv.id} className="space-y-3">
-                      <div className="flex justify-between py-1.5 border-b border-border/50">
+                      <div className="flex items-center justify-between gap-2 py-1.5 border-b border-border/50">
                         <span className="text-muted-foreground">1. Cash Advance Given</span>
                         <MoneyText amount={adv.amount_given} size="base" />
                       </div>
-                      <div className="flex justify-between py-1.5 border-b border-border/50">
+                      <div className="flex items-center justify-between gap-2 py-1.5 border-b border-border/50">
                         <span className="text-muted-foreground">2. Expenses Accepted</span>
                         <MoneyText amount={adv.expenses_accepted} size="base" />
                       </div>
-                      <div className="flex justify-between py-1.5 border-b border-border/50">
+                      <div className="flex items-center justify-between gap-2 py-1.5 border-b border-border/50">
                         <span className="text-muted-foreground">3. Cash Returned</span>
                         <MoneyText amount={adv.amount_returned} size="base" />
                       </div>
-                      <div className="flex justify-between py-2 font-bold text-foreground">
+                      <div className="flex items-center justify-between gap-2 py-2 font-bold text-foreground">
                         <span>Unsettled Balance Due</span>
                         <MoneyText
                           amount={adv.balance_remaining}
