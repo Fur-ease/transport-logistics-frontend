@@ -468,8 +468,8 @@ export default function TripsPage() {
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-60" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-success" />
           </span>
-          Live dispatch data Â· auto-refresh every 30s
-          {dataUpdatedAt ? ` Â· updated ${new Date(dataUpdatedAt).toLocaleTimeString()}` : ''}
+          Live dispatch data · auto-refresh every 30s
+          {dataUpdatedAt ? ` · updated ${new Date(dataUpdatedAt).toLocaleTimeString()}` : ''}
         </span>
         <Button
           variant="ghost"
@@ -682,9 +682,9 @@ export default function TripsPage() {
                 </div>
 
                 <div>
-                  <p className="font-semibold text-sm text-foreground">{trip.origin} â†’ {trip.destination}</p>
+                  <p className="font-semibold text-sm text-foreground">{trip.origin} → {trip.destination}</p>
                   <p className="text-xs text-muted-foreground">
-                    {formatDate(trip.start_date)} {trip.end_date ? `to ${formatDate(trip.end_date)}` : 'â€¢ Ongoing'}
+                    {formatDate(trip.start_date)} {trip.end_date ? `to ${formatDate(trip.end_date)}` : '• Ongoing'}
                   </p>
                 </div>
 
@@ -700,7 +700,7 @@ export default function TripsPage() {
                   </div>
                   <div>
                     <span className="text-muted-foreground block text-[11px]">Driver</span>
-                    <span className="font-medium text-foreground">{trip.driver?.name || 'â€”'}</span>
+                    <span className="font-medium text-foreground">{trip.driver?.name || '—'}</span>
                   </div>
                   <div className="col-span-2">
                     <span className="text-muted-foreground block text-[11px]">Customer & Cargo</span>
@@ -811,9 +811,9 @@ export default function TripsPage() {
                     </div>
                   </td>
                   <td className="py-3.5 px-4">
-                    <p className="font-semibold text-foreground">{trip.origin} â†’ {trip.destination}</p>
+                    <p className="font-semibold text-foreground">{trip.origin} → {trip.destination}</p>
                     <p className="text-xs text-muted-foreground whitespace-nowrap">
-                      {formatDate(trip.start_date)} {trip.end_date ? `to ${formatDate(trip.end_date)}` : 'â€¢ Ongoing'}
+                      {formatDate(trip.start_date)} {trip.end_date ? `to ${formatDate(trip.end_date)}` : '• Ongoing'}
                     </p>
                   </td>
                   <td className="py-3.5 px-4">
@@ -907,7 +907,7 @@ export default function TripsPage() {
       {data && data.total > 0 && (
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-1">
           <p className="text-xs text-muted-foreground">
-            Showing <span className="font-semibold text-foreground">{data.from ?? 0}</span>â€“
+            Showing <span className="font-semibold text-foreground">{data.from ?? 0}</span>–
             <span className="font-semibold text-foreground">{data.to ?? 0}</span> of{' '}
             <span className="font-semibold text-foreground">{totalTrips}</span> trips
           </p>
@@ -1222,7 +1222,7 @@ export default function TripsPage() {
                       />
                       {isoStatus && !isoStatus.isValid && isoStatus.expectedCheckDigit !== undefined && (
                         <p className="mt-1 text-[11px] text-muted-foreground">
-                          Note: ISO 6346 check digit would be {isoStatus.expectedCheckDigit} (optional â€” you can still save as entered).
+                          Note: ISO 6346 check digit would be {isoStatus.expectedCheckDigit} (optional — you can still save as entered).
                         </p>
                       )}
                     </div>
