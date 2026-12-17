@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -17,12 +18,15 @@ import {
   DollarSign,
   Fuel,
   Upload,
+  FileText,
+  Eye,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { MoneyText } from '@/components/shared/MoneyText';
 import { FileUpload } from '@/components/shared/FileUpload';
+import { DocumentPreviewDialog } from '@/components/shared/DocumentPreviewDialog';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card';
@@ -38,7 +42,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { api } from '@/lib/api';
 import { LIVE_REFETCH_MS, syncFinancialState } from '@/lib/liveSync';
 import { formatKES, formatKm, formatDate } from '@/lib/formatters';
-import { Trip, DriverAdvance, TripExpense } from '@/types';
+import { Trip, DriverAdvance, TripExpense, TripDocumentFile } from '@/types';
 import { useAuth } from '@/components/providers/AuthProvider';
 
 const driverExpenseSchema = z.object({
@@ -66,6 +70,8 @@ export default function DriverMobileViewPage() {
   const queryClient = useQueryClient();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [selectedReceipts, setSelectedReceipts] = useState<File[]>([]);
+  const [previewFile, setPreviewFile] = useState<TripDocumentFile | null>(null);
+  const [previewTitle, setPreviewTitle] = useState<string | undefined>(undefined);
 
   // Fetch driver's trips
   const { data: tripsData, isLoading } = useQuery<{ data: Trip[] }>({
@@ -199,6 +205,54 @@ export default function DriverMobileViewPage() {
               <span className="text-foreground">{formatDate(activeTrip.start_date)}</span>
             </div>
 
+            {/* Active Trip Documents */}
+            <div className="pt-2 border-t border-border/50 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-foreground flex items-center gap-1.5">
+                  <FileText className="h-3.5 w-3.5 text-primary" />
+                  Trip Documents ({activeTrip.documents?.length ?? 0})
+                </span>
+                <Link
+                  href={`/trips/${activeTrip.id}?tab=documents`}
+                  className="text-primary hover:underline font-medium"
+                >
+                  Open / Upload
+                </Link>
+              </div>
+              {activeTrip.documents && activeTrip.documents.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {activeTrip.documents.map((doc) => {
+                    const docFiles = doc.files?.length ? doc.files : (doc.current_files ?? []);
+                    const firstFile = docFiles[0];
+                    return firstFile ? (
+                      <button
+                        key={doc.id}
+                        type="button"
+                        onClick={() => {
+                          setPreviewTitle(`${activeTrip.reference} · ${doc.document_number}`);
+                          setPreviewFile(firstFile);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/5 px-2.5 py-1 text-[11px] font-mono text-foreground hover:bg-primary/10"
+                      >
+                        <Eye className="h-3 w-3 text-primary" />
+                        <span>{doc.type === 'delivery_note' ? 'DN' : 'EIR'}: {doc.document_number}</span>
+                      </button>
+                    ) : (
+                      <Link
+                        key={doc.id}
+                        href={`/trips/${activeTrip.id}?tab=documents`}
+                        className="inline-flex items-center gap-1 rounded-md border border-border bg-secondary px-2.5 py-1 text-[11px] font-mono text-foreground"
+                      >
+                        <span>{doc.type === 'delivery_note' ? 'DN' : 'EIR'}: {doc.document_number}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-[11px] text-muted-foreground">No documents recorded yet.</p>
+              )}
+            </div>
+
             <Button
               className="w-full min-h-[48px] text-sm font-bold cursor-pointer"
               onClick={() => {
@@ -224,20 +278,24 @@ export default function DriverMobileViewPage() {
           <Skeleton className="h-24 w-full rounded-xl" />
         ) : (
           trips.map((t) => (
-            <div
+            <Link
               key={t.id}
-              className="p-3.5 rounded-xl border border-border bg-card shadow-sm flex items-center justify-between text-xs"
+              href={`/trips/${t.id}?tab=documents`}
+              className="p-3.5 rounded-xl border border-border bg-card shadow-sm flex items-center justify-between text-xs hover:bg-muted/40 transition-colors"
             >
               <div>
                 <p className="font-mono font-bold text-primary">{t.reference}</p>
                 <p className="font-medium text-foreground text-xs mt-0.5">{t.origin} → {t.destination}</p>
-                <p className="text-[11px] text-muted-foreground">{formatDate(t.start_date)}</p>
+                <p className="text-[11px] text-muted-foreground">
+                  {formatDate(t.start_date)}
+                  {t.documents && t.documents.length > 0 ? ` • ${t.documents.length} doc(s)` : ''}
+                </p>
               </div>
               <div className="text-right space-y-1">
                 <StatusBadge status={t.status} />
                 <p className="font-mono text-[11px] text-muted-foreground">{formatKm(t.total_distance_km)}</p>
               </div>
-            </div>
+            </Link>
           ))
         )}
       </div>
@@ -345,6 +403,14 @@ export default function DriverMobileViewPage() {
           </form>
         </SheetContent>
       </Sheet>
+      <DocumentPreviewDialog
+        file={previewFile}
+        documentTitle={previewTitle}
+        onClose={() => {
+          setPreviewFile(null);
+          setPreviewTitle(undefined);
+        }}
+      />
     </div>
   );
 }

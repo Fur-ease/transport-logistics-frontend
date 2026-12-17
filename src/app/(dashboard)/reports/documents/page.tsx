@@ -20,14 +20,8 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card, CardContent } from '@/components/ui/Card';
 import { Skeleton } from '@/components/ui/Skeleton';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from '@/components/ui/Dialog';
-import { api } from '@/lib/api';
+import { api, getAuthToken } from '@/lib/api';
+import { DocumentPreviewDialog } from '@/components/shared/DocumentPreviewDialog';
 import { TripDocument, TripDocumentFile } from '@/types';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { toast } from 'sonner';
@@ -35,6 +29,12 @@ import { toast } from 'sonner';
 interface DocumentsResponse {
   data: TripDocument[];
   meta?: {
+    total: number;
+    current_page: number;
+    last_page: number;
+    per_page: number;
+  };
+  pagination?: {
     total: number;
     current_page: number;
     last_page: number;
@@ -52,12 +52,13 @@ export default function DocumentsRegisterPage() {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(25);
   const [previewFile, setPreviewFile] = useState<TripDocumentFile | null>(null);
+  const [previewTitle, setPreviewTitle] = useState<string | undefined>(undefined);
   const [exporting, setExporting] = useState(false);
 
   const { data, isLoading } = useQuery<DocumentsResponse>({
     queryKey: ['documents-register', search, typeFilter, statusFilter, page, perPage],
     queryFn: () =>
-      api.get<DocumentsResponse>('/reports/documents', {
+      api.get<DocumentsResponse>('/documents', {
         search: search || undefined,
         type: typeFilter !== 'all' ? typeFilter : undefined,
         status: statusFilter !== 'all' ? statusFilter : undefined,
@@ -67,9 +68,9 @@ export default function DocumentsRegisterPage() {
   });
 
   const documents = data?.data ?? [];
-  const meta = data?.meta;
+  const meta = data?.meta ?? data?.pagination;
 
-  const handleExport = (format: 'csv' | 'pdf') => {
+  const handleExport = async (format: 'csv' | 'pdf') => {
     if (!canExport) {
       toast.error('Drivers cannot export documents');
       return;
@@ -77,15 +78,38 @@ export default function DocumentsRegisterPage() {
     setExporting(true);
     try {
       const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
-      const params = new URLSearchParams({ format });
+      const params = new URLSearchParams({
+        format,
+        scope: search || typeFilter || statusFilter ? 'filtered' : 'all',
+      });
       if (search) params.set('search', search);
       if (typeFilter) params.set('type', typeFilter);
       if (statusFilter) params.set('status', statusFilter);
 
-      window.open(`${baseUrl}/documents/export?${params.toString()}`, '_blank');
-      toast.success(`Exporting documents register as ${format.toUpperCase()}...`);
-    } catch {
-      toast.error('Export failed');
+      const headers: HeadersInit = {};
+      const token = getAuthToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+      if (typeof window !== 'undefined') {
+        const orgId = localStorage.getItem('haultrack_impersonated_org_id');
+        if (orgId) headers['X-Organization-Id'] = orgId;
+      }
+
+      const res = await fetch(`${baseUrl}/documents/export?${params.toString()}`, { headers });
+      if (!res.ok) {
+        throw new Error(`Export failed (HTTP ${res.status})`);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `documents-register.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      toast.success(`Downloaded documents register (${format.toUpperCase()})`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Export failed');
     } finally {
       setExporting(false);
     }
@@ -225,7 +249,7 @@ export default function DocumentsRegisterPage() {
                       <div>
                         <span className="text-muted-foreground block text-[11px]">Trip Ref</span>
                         {doc.trip ? (
-                          <Link href={`/trips/${doc.trip_id}`} className="text-primary hover:underline font-mono font-medium">
+                          <Link href={`/trips/${doc.trip_id}?tab=documents`} className="text-primary hover:underline font-mono font-medium">
                             {doc.trip.reference}
                           </Link>
                         ) : (
@@ -264,15 +288,18 @@ export default function DocumentsRegisterPage() {
                             size="sm"
                             variant="ghost"
                             className="h-7 px-2 text-xs"
-                            onClick={() => setPreviewFile(doc.files![0])}
+                            onClick={() => {
+                              setPreviewTitle(doc.document_number);
+                              setPreviewFile(doc.files![0]);
+                            }}
                           >
                             <Eye className="h-3.5 w-3.5 mr-1" />
                             Preview
                           </Button>
                         )}
-                        <Link href={`/trips/${doc.trip_id}`}>
+                        <Link href={`/trips/${doc.trip_id}?tab=documents`}>
                           <Button size="sm" variant="outline" className="h-7 px-2 text-xs">
-                            View Trip
+                            View in Trip
                           </Button>
                         </Link>
                       </div>
@@ -342,7 +369,7 @@ export default function DocumentsRegisterPage() {
                         <td className="py-3 px-4">
                           {doc.trip ? (
                             <Link
-                              href={`/trips/${doc.trip_id}`}
+                              href={`/trips/${doc.trip_id}?tab=documents`}
                               className="text-primary hover:underline font-mono text-xs font-semibold"
                             >
                               {doc.trip.reference}
@@ -381,15 +408,18 @@ export default function DocumentsRegisterPage() {
                                 size="sm"
                                 variant="ghost"
                                 className="h-7 px-2 text-xs"
-                                onClick={() => setPreviewFile(doc.files![0])}
+                                onClick={() => {
+                                  setPreviewTitle(doc.document_number);
+                                  setPreviewFile(doc.files![0]);
+                                }}
                               >
                                 <Eye className="h-3.5 w-3.5 mr-1" />
                                 Preview
                               </Button>
                             )}
-                            <Link href={`/trips/${doc.trip_id}`}>
+                            <Link href={`/trips/${doc.trip_id}?tab=documents`}>
                               <Button size="sm" variant="outline" className="h-7 px-2 text-xs">
-                                View Trip
+                                View in Trip
                               </Button>
                             </Link>
                           </div>
@@ -437,39 +467,14 @@ export default function DocumentsRegisterPage() {
       )}
 
       {/* Scanned Document Preview Modal */}
-      <Dialog open={previewFile !== null} onOpenChange={() => setPreviewFile(null)}>
-        <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{previewFile?.original_name}</DialogTitle>
-          </DialogHeader>
-          {previewFile && (
-            <div className="max-h-[70vh] overflow-auto">
-              {previewFile.mime_type?.startsWith('image/') ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  src={previewFile.download_url}
-                  alt={previewFile.original_name}
-                  className="w-full rounded-lg object-contain max-h-[60vh]"
-                />
-              ) : (
-                <iframe
-                  src={previewFile.download_url}
-                  className="w-full h-[60vh] rounded-lg border border-border"
-                  title={previewFile.original_name}
-                />
-              )}
-            </div>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPreviewFile(null)}>
-              Close
-            </Button>
-            <a href={previewFile?.download_url} download target="_blank" rel="noreferrer">
-              <Button>Download Original</Button>
-            </a>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DocumentPreviewDialog
+        file={previewFile}
+        documentTitle={previewTitle}
+        onClose={() => {
+          setPreviewFile(null);
+          setPreviewTitle(undefined);
+        }}
+      />
     </div>
   );
 }

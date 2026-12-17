@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -38,6 +38,7 @@ import { EditExpenseDialog } from '@/components/shared/EditExpenseDialog';
 import { AdvanceAdjustmentDialog } from '@/components/shared/AdvanceAdjustmentDialog';
 import { HistoryTimeline } from '@/components/shared/HistoryTimeline';
 import { CategorySelect } from '@/components/shared/CategorySelect';
+import { DocumentPreviewDialog } from '@/components/shared/DocumentPreviewDialog';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card';
@@ -186,11 +187,22 @@ export default function TripDetailPage() {
   const [containerType, setContainerType] = useState('');
   const [sealNumber, setSealNumber] = useState('');
   const [depotTerminal, setDepotTerminal] = useState('');
+  const [interchangeDirection, setInterchangeDirection] = useState<'out' | 'in'>('out');
   const [receiverName, setReceiverName] = useState('');
+  const [dnSigned, setDnSigned] = useState(true);
   const [verifyDocId, setVerifyDocId] = useState<number | null>(null);
   const [unlockDocId, setUnlockDocId] = useState<number | null>(null);
   const [unlockReason, setUnlockReason] = useState('');
   const [previewFile, setPreviewFile] = useState<TripDocumentFile | null>(null);
+  const [previewTitle, setPreviewTitle] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const tabParam = new URLSearchParams(window.location.search).get('tab');
+    if (tabParam === 'documents') {
+      setActiveTab('documents');
+    }
+  }, [tripId]);
 
   // Safe editing states
   const [editTripSheetOpen, setEditTripSheetOpen] = useState(false);
@@ -471,6 +483,12 @@ export default function TripDetailPage() {
   });
 
   const stageFile = async (file: File): Promise<string> => {
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      throw new Error('Only PDF documents can be uploaded.');
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      throw new Error('PDF exceeds the 10 MB limit.');
+    }
     const fd = new FormData();
     fd.append('file', file);
     const res = await api.upload<StagedUploadResponse>('/uploads/stage', fd);
@@ -483,11 +501,13 @@ export default function TripDetailPage() {
       if (docFile) token = await stageFile(docFile);
       return api.post(`/trips/${tripId}/documents`, {
         ...payload,
-        ...(token ? { staged_file_token: token } : {}),
+        ...(token ? { staged_tokens: [token] } : {}),
       });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['trip-documents', tripId] });
+      queryClient.invalidateQueries({ queryKey: ['trip', tripId] });
+      queryClient.invalidateQueries({ queryKey: ['trip-issues', tripId] });
       toast.success('Document added');
       setAddDocOpen(false);
       setDocNumber('');
@@ -498,7 +518,9 @@ export default function TripDetailPage() {
       setContainerType('');
       setSealNumber('');
       setDepotTerminal('');
+      setInterchangeDirection('out');
       setReceiverName('');
+      setDnSigned(true);
     },
     onError: (err: Error) => toast.error(err.message || 'Failed to add document'),
   });
@@ -526,9 +548,12 @@ export default function TripDetailPage() {
   });
 
   const deleteDocMutation = useMutation({
-    mutationFn: (docId: number) => api.delete(`/trips/${tripId}/documents/${docId}`),
+    mutationFn: ({ docId, reason }: { docId: number; reason: string }) =>
+      api.delete(`/trips/${tripId}/documents/${docId}?reason=${encodeURIComponent(reason)}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['trip-documents', tripId] });
+      queryClient.invalidateQueries({ queryKey: ['trip', tripId] });
+      queryClient.invalidateQueries({ queryKey: ['trip-issues', tripId] });
       toast.success('Document removed');
     },
     onError: (err: Error) => toast.error(err.message || 'Delete failed'),
@@ -537,14 +562,21 @@ export default function TripDetailPage() {
   const uploadFileMutation = useMutation({
     mutationFn: async ({ docId, file }: { docId: number; file: File }) => {
       const token = await stageFile(file);
-      return api.post(`/trips/${tripId}/documents/${docId}/files`, { staged_file_token: token });
+      return api.post(`/trips/${tripId}/documents/${docId}/files`, { staged_token: token });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['trip-documents', tripId] });
+      queryClient.invalidateQueries({ queryKey: ['trip', tripId] });
+      queryClient.invalidateQueries({ queryKey: ['trip-issues', tripId] });
       toast.success('File uploaded');
     },
     onError: (err: Error) => toast.error(err.message || 'Upload failed'),
   });
+
+  const openDocumentPreview = (file: TripDocumentFile, docLabel?: string) => {
+    setPreviewTitle(docLabel);
+    setPreviewFile(file);
+  };
 
   if (isTripLoading || !trip) {
     return (
@@ -557,13 +589,13 @@ export default function TripDetailPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <PageHeader
         title={
           <span>{trip.reference} {trip.origin} to {trip.destination}</span>
         }
         description={
-          <p className="text-sm md:text-base font-medium text-foreground mt-1 max-w-3xl">
+          <p className="text-xs sm:text-sm md:text-base font-medium text-foreground mt-1 max-w-3xl">
             {trip.customer?.name} • Cargo: {trip.cargo_description} ({trip.cargo_weight_tons} tons) • Agreed: {formatKES(trip.agreed_rate)}{(trip.credit_note_amount ?? 0) > 0 ? ` • CN: ${formatKES(trip.credit_note_amount ?? 0)} • Net: ${formatKES(trip.net_revenue ?? trip.agreed_rate)}` : ''}
           </p>
         }
@@ -572,7 +604,7 @@ export default function TripDetailPage() {
           { label: trip.reference },
         ]}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <Button
               variant="secondary"
               size="sm"
@@ -635,7 +667,7 @@ export default function TripDetailPage() {
         }
       />
 
-      <div className="flex items-center justify-between gap-3 text-[11px] text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
           <span className="relative flex h-2 w-2">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-60" />
@@ -689,91 +721,129 @@ export default function TripDetailPage() {
       )}
 
       {/* Stepper tracking Trip Lifecycle */}
-      <Card className="p-4 bg-card">
+      <Card className="p-3 sm:p-4 bg-card">
         <TripStepper currentStatus={trip.status} />
       </Card>
 
-      {/* Tab bar */}
-      <div className="flex gap-1 border-b border-border">
-        {(['overview', 'documents'] as const).map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            className={cn(
-              'px-4 py-2 text-sm font-medium capitalize transition-colors border-b-2 -mb-px',
-              activeTab === tab
-                ? 'border-primary text-primary'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            )}
-          >
-            {tab === 'documents' ? (
-              <span className="flex items-center gap-1.5">
-                <FileText className="h-3.5 w-3.5" />
-                Documents
-                {documents.length > 0 && (
+      {/* Tab bar + Quick Document Summary Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border">
+        <div className="flex gap-1">
+          {(['overview', 'documents'] as const).map((tab) => (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={cn(
+                'px-4 py-2 text-sm font-medium capitalize transition-colors border-b-2 -mb-px',
+                activeTab === tab
+                  ? 'border-primary text-primary'
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              )}
+            >
+              {tab === 'documents' ? (
+                <span className="flex items-center gap-1.5">
+                  <FileText className="h-3.5 w-3.5" />
+                  Documents
                   <span className="ml-1 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
                     {documents.length}
                   </span>
-                )}
-              </span>
-            ) : (
-              'Overview'
+                </span>
+              ) : (
+                'Overview'
+              )}
+            </button>
+          ))}
+        </div>
+
+        {documents.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pb-1.5">
+            {documents.slice(0, 3).map((doc) => {
+              const docFiles = doc.files?.length ? doc.files : (doc.current_files ?? []);
+              const firstFile = docFiles[0];
+              return (
+                <button
+                  key={doc.id}
+                  type="button"
+                  onClick={() => {
+                    if (firstFile) {
+                      openDocumentPreview(firstFile, doc.document_number);
+                    } else {
+                      setActiveTab('documents');
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-secondary/60 px-2 py-1 text-[11px] font-mono text-foreground hover:bg-secondary transition-colors"
+                  title={firstFile ? `View ${doc.document_number}` : `Open ${doc.document_number}`}
+                >
+                  {firstFile ? <Eye className="h-3 w-3 text-primary" /> : <FileText className="h-3 w-3 text-muted-foreground" />}
+                  <span>
+                    {doc.type === 'delivery_note' ? 'DN' : doc.type === 'container_interchange' ? 'EIR' : doc.type_label}: {doc.document_number}
+                  </span>
+                </button>
+              );
+            })}
+            {documents.length > 3 && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('documents')}
+                className="text-[11px] font-medium text-primary hover:underline px-1"
+              >
+                +{documents.length - 3} more
+              </button>
             )}
-          </button>
-        ))}
+          </div>
+        )}
       </div>
 
       {activeTab === 'overview' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
           {/* Left 2 Cols: Details & Route */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="lg:col-span-2 space-y-4 sm:space-y-6">
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-base flex items-center justify-between">
+                <CardTitle className="text-base flex items-center justify-between gap-2">
                   <span>Dispatch Summary</span>
                   <StatusBadge status={trip.status} />
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 text-xs">
-                  <div className="p-3 rounded-lg bg-secondary/50 border border-border">
+                <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 text-xs">
+                  <div className="p-2.5 sm:p-3 rounded-lg bg-secondary/50 border border-border min-w-0">
                     <span className="text-muted-foreground block text-[11px] mb-1">Truck Assigned</span>
-                    <Link href={`/trucks/${trip.truck_id}`} className="font-mono font-bold text-sm text-primary hover:underline">
+                    <Link href={`/trucks/${trip.truck_id}`} className="font-mono font-bold text-xs sm:text-sm text-primary hover:underline break-all">
                       {trip.truck?.reg_number}
                     </Link>
-                    <p className="text-muted-foreground mt-0.5">{trip.truck?.make} {trip.truck?.model}</p>
+                    <p className="text-muted-foreground mt-0.5 truncate">{trip.truck?.make} {trip.truck?.model}</p>
                     {trip.trailer && (
-                      <p className="font-mono text-[11px] text-muted-foreground mt-1">
+                      <p className="font-mono text-[11px] text-muted-foreground mt-1 truncate">
                         Trailer {trip.trailer.reg_number}
                       </p>
                     )}
                   </div>
 
-                  <div className="p-3 rounded-lg bg-secondary/50 border border-border">
+                  <div className="p-2.5 sm:p-3 rounded-lg bg-secondary/50 border border-border min-w-0">
                     <span className="text-muted-foreground block text-[11px] mb-1">Driver</span>
-                    <p className="font-semibold text-sm text-foreground">{trip.driver?.name}</p>
-                    <p className="text-muted-foreground mt-0.5">{trip.driver?.phone}</p>
+                    <p className="font-semibold text-xs sm:text-sm text-foreground truncate">{trip.driver?.name}</p>
+                    <p className="text-muted-foreground mt-0.5 truncate">{trip.driver?.phone}</p>
                   </div>
 
-                  <div className="p-3 rounded-lg bg-secondary/50 border border-border">
+                  <div className="p-2.5 sm:p-3 rounded-lg bg-secondary/50 border border-border min-w-0">
                     <span className="text-muted-foreground block text-[11px] mb-1">Customer</span>
-                    <p className="font-semibold text-sm text-foreground">{trip.customer?.name}</p>
-                    <p className="text-muted-foreground mt-0.5">{trip.customer?.phone}</p>
+                    <p className="font-semibold text-xs sm:text-sm text-foreground truncate">{trip.customer?.name}</p>
+                    <p className="text-muted-foreground mt-0.5 truncate">{trip.customer?.phone}</p>
                   </div>
 
-                  <div className="p-3 rounded-lg bg-secondary/50 border border-border">
+                  <div className="p-2.5 sm:p-3 rounded-lg bg-secondary/50 border border-border min-w-0">
                     <span className="text-muted-foreground block text-[11px] mb-1">Distance Logged</span>
-                    <p className="font-mono font-bold text-sm text-foreground tabular-nums">
+                    <p className="font-mono font-bold text-xs sm:text-sm text-foreground tabular-nums">
                       {formatKm(trip.total_distance_km)}
                     </p>
-                    <p className="text-muted-foreground mt-0.5 font-mono text-[11px]">
+                    <p className="text-muted-foreground mt-0.5 font-mono text-[10px] sm:text-[11px] truncate">
                       {trip.start_odometer} to {trip.end_odometer ?? '...'}
                     </p>
                   </div>
 
-                  <div className="p-3 rounded-lg bg-secondary/50 border border-border">
+                  <div className="p-2.5 sm:p-3 rounded-lg bg-secondary/50 border border-border col-span-2 sm:col-span-1 min-w-0">
                     <span className="text-muted-foreground block text-[11px] mb-1">Trip Dates</span>
-                    <p className="font-semibold text-sm text-foreground">Start: {formatDate(trip.start_date)}</p>
+                    <p className="font-semibold text-xs sm:text-sm text-foreground">Start: {formatDate(trip.start_date)}</p>
                     <p className="text-muted-foreground mt-0.5">End: {trip.end_date ? formatDate(trip.end_date) : 'Not set'}</p>
                   </div>
                 </div>
@@ -786,14 +856,135 @@ export default function TripDetailPage() {
               </CardContent>
             </Card>
 
+            {/* Uploaded Trip Documents Summary Card */}
+            <Card>
+              <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3">
+                <div className="min-w-0">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <FileText className="h-4 w-4 text-primary shrink-0" />
+                    <span>Trip Documents ({documents.length})</span>
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Delivery notes, container interchange receipts (EIR), and uploaded PDF scans for {trip.reference}
+                  </CardDescription>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="w-full sm:w-auto"
+                    onClick={() => setActiveTab('documents')}
+                  >
+                    Manage Documents
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent className="pt-0">
+                {isDocsLoading ? (
+                  <Skeleton className="h-16 w-full rounded-lg" />
+                ) : documents.length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-border p-5 text-center text-xs text-muted-foreground">
+                    <p className="font-medium text-foreground">No documents uploaded for this trip yet</p>
+                    <p className="mt-1">Add a Delivery Note or Container Interchange Receipt (EIR) to attach scanned PDFs.</p>
+                    <div className="flex flex-wrap justify-center gap-2 mt-3">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setAddDocType('container_interchange');
+                          setDocDate(new Date().toISOString().split('T')[0]);
+                          setActiveTab('documents');
+                          setAddDocOpen(true);
+                        }}
+                      >
+                        <Plus className="h-3.5 w-3.5 mr-1" /> Add EIR
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setAddDocType('delivery_note');
+                          setDocDate(new Date().toISOString().split('T')[0]);
+                          setActiveTab('documents');
+                          setAddDocOpen(true);
+                        }}
+                      >
+                        <Plus className="h-3.5 w-3.5 mr-1" /> Add Delivery Note
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-border rounded-lg border border-border overflow-hidden">
+                    {documents.map((doc) => {
+                      const docFiles = doc.files?.length ? doc.files : (doc.current_files ?? []);
+                      const isEir = doc.type === 'container_interchange';
+                      return (
+                        <div
+                          key={doc.id}
+                          className="p-3 bg-card flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-muted/30 transition-colors"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="inline-flex items-center gap-1 rounded bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                                {isEir ? <Package className="h-3 w-3" /> : <FileText className="h-3 w-3" />}
+                                {isEir ? 'EIR' : doc.type === 'delivery_note' ? 'Delivery Note' : doc.type_label}
+                              </span>
+                              <span className="font-mono text-xs font-bold text-foreground">
+                                {doc.document_number}
+                              </span>
+                              <StatusBadge status={doc.status} />
+                            </div>
+                            <p className="text-[11px] text-muted-foreground">
+                              Issued: {doc.issued_date}
+                              {doc.container_number ? ` · Container: ${doc.container_number}` : ''}
+                              {doc.receiver_name ? ` · Receiver: ${doc.receiver_name}` : ''}
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            {docFiles.length > 0 ? (
+                              docFiles.map((file) => (
+                                <Button
+                                  key={file.id}
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-8 px-2.5 text-xs"
+                                  onClick={() => openDocumentPreview(file, doc.document_number)}
+                                >
+                                  <Eye className="h-3.5 w-3.5 mr-1.5 text-primary" />
+                                  <span>{docFiles.length === 1 ? 'View Document' : file.original_name}</span>
+                                </Button>
+                              ))
+                            ) : (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="h-8 px-2.5 text-xs text-amber-600 dark:text-amber-400"
+                                onClick={() => setActiveTab('documents')}
+                              >
+                                <Upload className="h-3.5 w-3.5 mr-1" />
+                                Upload PDF
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
             {/* Tabs for Direct Expenses vs Audit History */}
             <div className="flex items-center gap-2 border-b border-border pb-2">
               <button
                 type="button"
                 onClick={() => setActiveBottomTab('expenses')}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${activeBottomTab === 'expenses'
-                    ? 'bg-primary text-primary-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
+                  ? 'bg-primary text-primary-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
                   }`}
               >
                 Direct Expenses ({trip.expenses?.length ?? 0})
@@ -802,8 +993,8 @@ export default function TripDetailPage() {
                 type="button"
                 onClick={() => setActiveBottomTab('history')}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors flex items-center gap-1.5 ${activeBottomTab === 'history'
-                    ? 'bg-primary text-primary-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
+                  ? 'bg-primary text-primary-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
                   }`}
               >
                 <History className="h-3.5 w-3.5" />
@@ -817,23 +1008,17 @@ export default function TripDetailPage() {
               </Card>
             ) : (
               <Card>
-                <CardHeader className="flex flex-row items-center justify-between pb-3">
-                  <div>
+                <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3">
+                  <div className="min-w-0">
                     <CardTitle className="text-base">Trip Direct Expenses</CardTitle>
-                    <CardDescription>
+                    <CardDescription className="text-xs">
                       Fuel, driver per diems, tolls, cess, and emergency repairs incurred on this trip
                     </CardDescription>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Button size="sm" onClick={() => openAddExpenseModal('single')}>
-                      <Plus className="mr-1.5 h-4 w-4" />
-                      <span>Add Expense</span>
-                    </Button>
-                    <Button size="sm" onClick={() => openAddExpenseModal('bulk')} className="bg-blue-600 hover:bg-blue-700 text-white">
-                      <Plus className="mr-1.5 h-4 w-4" />
-                      <span>Add Bulk Expenses</span>
-                    </Button>
-                  </div>
+                  <Button size="sm" onClick={openAddExpenseModal}>
+                    <Plus className="mr-1.5 h-4 w-4" />
+                    <span>Add Expense</span>
+                  </Button>
                 </CardHeader>
                 <CardContent className="p-0">
                   {/* Mobile Direct Expenses Cards */}
@@ -1139,11 +1324,11 @@ export default function TripDetailPage() {
           </div>
 
           {/* Right 1 Col: Trip P&L Card & Driver Advance Settlement */}
-          <div className="space-y-6">
+          <div className="space-y-4 sm:space-y-6">
             {/* Official Trip P&L Card */}
             <Card className="border-primary/30">
               <CardHeader className="bg-primary/5 pb-3 border-b border-border">
-                <CardTitle className="text-base text-primary flex items-center justify-between">
+                <CardTitle className="text-base text-primary flex flex-wrap items-center justify-between gap-2">
                   <span>Trip Financial P&L</span>
                   <span className="text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-primary text-white">
                     Contribution
@@ -1153,16 +1338,16 @@ export default function TripDetailPage() {
                   Live revenue vs approved direct expense reconciliation
                 </CardDescription>
               </CardHeader>
-              <CardContent className="p-5 space-y-4 text-xs">
-                <div className="flex items-center justify-between py-2 border-b border-border/60">
+              <CardContent className="p-3.5 sm:p-5 space-y-3 sm:space-y-4 text-xs">
+                <div className="flex items-center justify-between gap-2 py-2 border-b border-border/60">
                   <span className="text-muted-foreground font-medium">Agreed Revenue</span>
                   <MoneyText amount={pnl?.agreed_revenue ?? trip.agreed_rate} size="base" />
                 </div>
-                <div className="flex items-center justify-between py-2 border-b border-border/60">
+                <div className="flex items-center justify-between gap-2 py-2 border-b border-border/60">
                   <span className="text-muted-foreground font-medium">Credit Notes</span>
                   <MoneyText amount={pnl?.credit_note_amount ?? trip.credit_note_amount ?? 0} variant="negative" size="base" />
                 </div>
-                <div className="flex items-center justify-between py-2 border-b border-border/60">
+                <div className="flex items-center justify-between gap-2 py-2 border-b border-border/60">
                   <span className="text-muted-foreground font-medium">Net Revenue</span>
                   <MoneyText amount={pnl?.revenue ?? trip.net_revenue ?? trip.agreed_rate} size="lg" />
                 </div>
@@ -1190,20 +1375,20 @@ export default function TripDetailPage() {
                       </div>
                     );
                   })()}
-                  <div className="flex justify-between font-semibold text-destructive pt-2 border-t border-border/40">
+                  <div className="flex items-center justify-between gap-2 font-semibold text-destructive pt-2 border-t border-border/40">
                     <span>Total Direct Costs</span>
                     <MoneyText amount={pnl?.approved_direct_costs ?? 0} variant="negative" size="base" />
                   </div>
                 </div>
                 {/* Contribution Highlight Box */}
-                <div className="p-4 rounded-xl bg-success-bg/80 border border-success/30 text-success-foreground space-y-1">
-                  <div className="flex items-center justify-between">
+                <div className="p-3.5 sm:p-4 rounded-xl bg-success-bg/80 border border-success/30 text-success-foreground space-y-1">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
                     <span className="text-xs uppercase font-bold tracking-wider">Trip Contribution</span>
-                    <span className="font-mono text-xl font-bold">
+                    <span className="font-mono text-base sm:text-xl font-bold tabular-nums">
                       {formatKES(pnl?.contribution ?? trip.contribution)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-success font-medium">
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-success font-medium">
                     <span>Contribution Margin</span>
                     <span>{pnl?.contribution_margin_pct ?? 0}%</span>
                   </div>
@@ -1219,7 +1404,7 @@ export default function TripDetailPage() {
             {/* Driver Advance Settlement Panel */}
             <Card>
               <CardHeader className="pb-3 border-b border-border">
-                <CardTitle className="text-base flex items-center justify-between">
+                <CardTitle className="text-base flex flex-wrap items-center justify-between gap-2">
                   <span>Driver Advance Trail</span>
                   {trip.advances && trip.advances[0] && (
                     <StatusBadge status={trip.advances[0].status} />
@@ -1229,23 +1414,23 @@ export default function TripDetailPage() {
                   Settlement trail: advance given → accepted expenses → returned balance
                 </CardDescription>
               </CardHeader>
-              <CardContent className="p-5 text-xs space-y-3">
+              <CardContent className="p-3.5 sm:p-5 text-xs space-y-3">
                 {trip.advances && trip.advances.length > 0 ? (
                   trip.advances.map((adv) => (
                     <div key={adv.id} className="space-y-3">
-                      <div className="flex justify-between py-1.5 border-b border-border/50">
+                      <div className="flex items-center justify-between gap-2 py-1.5 border-b border-border/50">
                         <span className="text-muted-foreground">1. Cash Advance Given</span>
                         <MoneyText amount={adv.amount_given} size="base" />
                       </div>
-                      <div className="flex justify-between py-1.5 border-b border-border/50">
+                      <div className="flex items-center justify-between gap-2 py-1.5 border-b border-border/50">
                         <span className="text-muted-foreground">2. Expenses Accepted</span>
                         <MoneyText amount={adv.expenses_accepted} size="base" />
                       </div>
-                      <div className="flex justify-between py-1.5 border-b border-border/50">
+                      <div className="flex items-center justify-between gap-2 py-1.5 border-b border-border/50">
                         <span className="text-muted-foreground">3. Cash Returned</span>
                         <MoneyText amount={adv.amount_returned} size="base" />
                       </div>
-                      <div className="flex justify-between py-2 font-bold text-foreground">
+                      <div className="flex items-center justify-between gap-2 py-2 font-bold text-foreground">
                         <span>Unsettled Balance Due</span>
                         <MoneyText
                           amount={adv.balance_remaining}
@@ -1326,6 +1511,7 @@ export default function TripDetailPage() {
                 variant="outline"
                 onClick={() => {
                   setAddDocType('container_interchange');
+                  setDocDate(new Date().toISOString().split('T')[0]);
                   setAddDocOpen(true);
                 }}
               >
@@ -1336,6 +1522,7 @@ export default function TripDetailPage() {
                 variant="outline"
                 onClick={() => {
                   setAddDocType('delivery_note');
+                  setDocDate(new Date().toISOString().split('T')[0]);
                   setAddDocOpen(true);
                 }}
               >
@@ -1361,6 +1548,7 @@ export default function TripDetailPage() {
                 const isEir = doc.type === 'container_interchange';
                 const isVerified = doc.status === 'verified';
                 const canManage = user?.role === 'owner' || user?.role === 'manager';
+                const docFiles = doc.files?.length ? doc.files : (doc.current_files ?? []);
 
                 return (
                   <Card key={doc.id} className={cn('border', isVerified && 'border-success/40 bg-success-bg/10')}>
@@ -1422,23 +1610,32 @@ export default function TripDetailPage() {
                           </div>
 
                           {/* Files list */}
-                          {doc.files && doc.files.length > 0 && (
-                            <div className="flex flex-wrap gap-2 mt-2 pt-1 border-t border-border/40">
-                              {doc.files.map((file) => (
+                          {docFiles.length > 0 ? (
+                            <div className="flex flex-wrap gap-2 mt-2 pt-2 border-t border-border/40">
+                              {docFiles.map((file) => (
                                 <button
                                   key={file.id}
                                   type="button"
-                                  onClick={() => setPreviewFile(file)}
-                                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary/50 px-2.5 py-1 text-xs text-foreground hover:bg-secondary transition-colors"
+                                  onClick={() => openDocumentPreview(file, doc.document_number)}
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-primary/10 transition-colors"
                                 >
-                                  <Eye className="h-3.5 w-3.5 text-muted-foreground" />
+                                  <Eye className="h-3.5 w-3.5 text-primary" />
                                   <span>{file.original_name}</span>
+                                  {file.page_count ? (
+                                    <span className="text-[10px] text-muted-foreground font-mono">
+                                      · {file.page_count}p
+                                    </span>
+                                  ) : null}
                                   <span className="text-[10px] text-muted-foreground font-mono">
-                                    ({Math.round(file.size_bytes / 1024)} KB)
+                                    ({Math.max(1, Math.round(file.size_bytes / 1024))} KB)
                                   </span>
                                 </button>
                               ))}
                             </div>
+                          ) : (
+                            <p className="text-[11px] text-amber-600 dark:text-amber-400 pt-1">
+                              No PDF copy uploaded yet for this document.
+                            </p>
                           )}
 
                           {/* Upload additional file */}
@@ -1446,15 +1643,17 @@ export default function TripDetailPage() {
                             <div className="pt-1">
                               <label className="inline-flex items-center gap-1.5 cursor-pointer text-xs text-primary hover:underline font-medium">
                                 <Upload className="h-3 w-3" />
-                                <span>Upload scanned copy</span>
+                                <span>{uploadFileMutation.isPending ? 'Uploading PDF...' : 'Upload scanned PDF (max 10 MB)'}</span>
                                 <input
                                   type="file"
                                   className="hidden"
-                                  accept=".pdf,.jpg,.jpeg,.png,.heic,.webp"
+                                  accept=".pdf,application/pdf"
+                                  disabled={uploadFileMutation.isPending}
                                   onChange={(e) => {
                                     const file = e.target.files?.[0];
                                     if (file) {
                                       uploadFileMutation.mutate({ docId: doc.id, file });
+                                      e.target.value = '';
                                     }
                                   }}
                                 />
@@ -1465,6 +1664,18 @@ export default function TripDetailPage() {
 
                         {/* Actions */}
                         <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-auto">
+                          {docFiles.length > 0 && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 px-2.5 text-xs"
+                              onClick={() => openDocumentPreview(docFiles[0], doc.document_number)}
+                            >
+                              <Eye className="h-3.5 w-3.5 mr-1 text-primary" />
+                              View
+                            </Button>
+                          )}
+
                           {canManage && !isVerified && (
                             <Button
                               size="sm"
@@ -1495,8 +1706,11 @@ export default function TripDetailPage() {
                               variant="ghost"
                               className="h-8 px-2 text-xs text-destructive hover:text-destructive hover:bg-destructive-bg"
                               onClick={() => {
-                                if (confirm(`Are you sure you want to delete ${doc.document_number}?`)) {
-                                  deleteDocMutation.mutate(doc.id);
+                                const reason = window.prompt(`Reason for removing ${doc.document_number} (min 5 chars):`, '');
+                                if (reason && reason.trim().length >= 5) {
+                                  deleteDocMutation.mutate({ docId: doc.id, reason: reason.trim() });
+                                } else if (reason !== null) {
+                                  toast.error('A deletion reason of at least 5 characters is required.');
                                 }
                               }}
                             >
@@ -1614,6 +1828,17 @@ export default function TripDetailPage() {
 
                     <div className="grid grid-cols-2 gap-3">
                       <div>
+                        <label className="text-xs font-semibold text-foreground block mb-1">Direction</label>
+                        <select
+                          value={interchangeDirection}
+                          onChange={(e) => setInterchangeDirection(e.target.value as 'out' | 'in')}
+                          className="w-full h-10 px-3 rounded-lg border border-input bg-card text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                        >
+                          <option value="out">Gate-Out (Collected)</option>
+                          <option value="in">Gate-In (Returned)</option>
+                        </select>
+                      </div>
+                      <div>
                         <label className="text-xs font-semibold text-foreground block mb-1">Seal Number</label>
                         <Input
                           placeholder="e.g. ML-129940"
@@ -1621,36 +1846,48 @@ export default function TripDetailPage() {
                           onChange={(e) => setSealNumber(e.target.value)}
                         />
                       </div>
-                      <div>
-                        <label className="text-xs font-semibold text-foreground block mb-1">Depot / Terminal</label>
-                        <Input
-                          placeholder="e.g. KPA Gate 3"
-                          value={depotTerminal}
-                          onChange={(e) => setDepotTerminal(e.target.value)}
-                        />
-                      </div>
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-semibold text-foreground block mb-1">Depot / Terminal</label>
+                      <Input
+                        placeholder="e.g. KPA Gate 3"
+                        value={depotTerminal}
+                        onChange={(e) => setDepotTerminal(e.target.value)}
+                      />
                     </div>
                   </>
                 )}
 
                 {addDocType === 'delivery_note' && (
-                  <div>
-                    <label className="text-xs font-semibold text-foreground block mb-1">Receiver Name</label>
-                    <Input
-                      placeholder="e.g. John Mwangi"
-                      value={receiverName}
-                      onChange={(e) => setReceiverName(e.target.value)}
-                    />
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-xs font-semibold text-foreground block mb-1">Receiver Name</label>
+                      <Input
+                        placeholder="e.g. John Mwangi"
+                        value={receiverName}
+                        onChange={(e) => setReceiverName(e.target.value)}
+                      />
+                    </div>
+                    <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={dnSigned}
+                        onChange={(e) => setDnSigned(e.target.checked)}
+                        className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
+                      />
+                      <span>Delivery note is signed by receiver</span>
+                    </label>
                   </div>
                 )}
 
                 <div>
                   <label className="text-xs font-semibold text-foreground block mb-1">
-                    Attach Scanned Document (PDF / Image)
+                    Attach Scanned Document (PDF only, max 10 MB)
                   </label>
                   <input
                     type="file"
-                    accept=".pdf,.jpg,.jpeg,.png,.heic,.webp"
+                    accept=".pdf,application/pdf"
                     onChange={(e) => setDocFile(e.target.files?.[0] ?? null)}
                     className="block w-full text-xs text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-xs file:font-medium hover:file:bg-secondary/80"
                   />
@@ -1675,10 +1912,11 @@ export default function TripDetailPage() {
                           container_type: containerType || undefined,
                           seal_number: sealNumber.trim() || undefined,
                           depot_or_terminal: depotTerminal.trim() || undefined,
-                          interchange_direction: 'out',
+                          interchange_direction: interchangeDirection,
                         }
                         : {
                           receiver_name: receiverName.trim() || undefined,
+                          signed: dnSigned,
                         }),
                     };
                     addDocMutation.mutate(payload);
@@ -1752,40 +1990,17 @@ export default function TripDetailPage() {
               </DialogFooter>
             </DialogContent>
           </Dialog>
-
-          {/* File Preview Dialog */}
-          <Dialog open={previewFile !== null} onOpenChange={() => setPreviewFile(null)}>
-            <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-2xl max-h-[90vh] overflow-y-auto">
-              <DialogHeader>
-                <DialogTitle>{previewFile?.original_name}</DialogTitle>
-              </DialogHeader>
-              {previewFile && (
-                <div className="max-h-[70vh] overflow-auto">
-                  {previewFile.mime_type?.startsWith('image/') ? (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
-                      src={previewFile.download_url}
-                      alt={previewFile.original_name}
-                      className="w-full rounded-lg object-contain max-h-[60vh]"
-                    />
-                  ) : (
-                    <iframe
-                      src={previewFile.download_url}
-                      className="w-full h-[60vh] rounded-lg border border-border"
-                      title={previewFile.original_name}
-                    />
-                  )}
-                </div>
-              )}
-              <DialogFooter>
-                <a href={previewFile?.download_url} download target="_blank" rel="noreferrer">
-                  <Button variant="outline">Download File</Button>
-                </a>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
         </div>
       )}
+
+      <DocumentPreviewDialog
+        file={previewFile}
+        documentTitle={previewTitle}
+        onClose={() => {
+          setPreviewFile(null);
+          setPreviewTitle(undefined);
+        }}
+      />
 
       {/* Add Expense Sheet / Drawer */}
       <Sheet open={addExpenseOpen} onOpenChange={setAddExpenseOpen}>
@@ -1801,141 +2016,141 @@ export default function TripDetailPage() {
           </div>
 
           {expenseEntryMode === 'single' ? (
-          <form
-            onSubmit={handleSubmit(
-              (d) => expenseMutation.mutate(d),
-              (errors) => {
-                const firstError = Object.values(errors)[0]?.message;
-                toast.error(firstError || 'Please fill in all required expense fields correctly');
-              }
-            )}
-            className="space-y-4 py-4"
-          >
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">Expense Category</label>
-              <Controller
-                control={control}
-                name="category"
-                render={({ field }) => (
-                  <CategorySelect
-                    value={field.value}
-                    onChange={field.onChange}
-                    suggestions={(trip.expenses || []).map((e) => e.category)}
-                  />
-                )}
-              />
-              {expenseErrors.category && (
-                <p className="text-[11px] text-destructive mt-1">{expenseErrors.category.message}</p>
+            <form
+              onSubmit={handleSubmit(
+                (d) => expenseMutation.mutate(d),
+                (errors) => {
+                  const firstError = Object.values(errors)[0]?.message;
+                  toast.error(firstError || 'Please fill in all required expense fields correctly');
+                }
               )}
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">Amount (KES)</label>
-              <Input
-                type="number"
-                step="10"
-                placeholder="Enter amount"
-                {...register('amount', {
-                  setValueAs: (v) => (v === '' || v === undefined || v === null || Number.isNaN(Number(v)) ? undefined : Number(v)),
-                })}
-              />
-              {expenseErrors.amount && (
-                <p className="text-[11px] text-destructive mt-1">{expenseErrors.amount.message}</p>
-              )}
-            </div>
-
-            {watchCategory === 'fuel' && (
-              <div className="grid grid-cols-2 gap-3 p-3 rounded-lg bg-secondary/50 border border-border">
-                <div>
-                  <label className="text-xs font-semibold text-foreground block mb-1">Litres Filled (Optional)</label>
-                  <Input
-                    type="number"
-                    step="0.1"
-                    placeholder="e.g. 150"
-                    {...register('litres', { setValueAs: (v) => (v === '' || v === undefined || v === null ? null : Number(v)) })}
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-foreground block mb-1">Odometer at Pump (Optional)</label>
-                  <Input
-                    type="number"
-                    placeholder="KM reading"
-                    {...register('odometer_at_fill', { setValueAs: (v) => (v === '' || v === undefined || v === null ? null : Number(v)) })}
-                  />
-                </div>
-              </div>
-            )}
-
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">Date &amp; Time Incurred</label>
-              <Input type="datetime-local" {...register('incurred_at')} placeholder="" />
-              {expenseErrors.incurred_at && <p className="text-[11px] text-destructive mt-1">{expenseErrors.incurred_at.message}</p>}
-            </div>
-
-            <FileUpload onFilesSelect={setSelectedReceipts} label="Attach Receipts or Documents (multiple allowed)" />
-
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">Notes / Receipt Number</label>
-              <Input placeholder="Receipt ref, vendor, location..." {...register('notes')} />
-            </div>
-
-            <SheetFooter className="mt-6">
-              <Button type="button" variant="outline" onClick={() => setAddExpenseOpen(false)} disabled={expenseMutation.isPending}>Cancel</Button>
-              <Button type="submit" disabled={expenseMutation.isPending}>{expenseMutation.isPending ? 'Submitting...' : 'Save Expense'}</Button>
-            </SheetFooter>
-          </form>
-          ) : (
-          <div className="space-y-4 py-4">
-            <p className="text-[11px] text-muted-foreground">Add multiple expenses at once. Each row is saved as its own expense (same as single save). Fuel rows can include litres/odometer.</p>
-            <div className="space-y-3">
-              {bulkExpenses.map((row, idx) => (
-                <div key={idx} className="rounded-lg border border-border bg-secondary/20 p-3 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-foreground">Expense {idx + 1}</span>
-                    <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-destructive hover:text-destructive" onClick={() => removeBulkRow(idx)} disabled={bulkExpenses.length === 1 || bulkSaving}>Remove</Button>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-xs font-semibold text-foreground block mb-1">Expense Category</label>
-                      <CategorySelect value={row.category} onChange={(v) => updateBulkRow(idx, { category: v })} suggestions={(trip.expenses || []).map((e) => e.category)} />
-                    </div>
-                    <div>
-                      <label className="text-xs font-semibold text-foreground block mb-1">Amount (KES)</label>
-                      <Input type="number" step="10" placeholder="Enter amount" value={row.amount} onChange={(e) => updateBulkRow(idx, { amount: e.target.value })} />
-                    </div>
-                  </div>
-                  {row.category === 'fuel' && (
-                    <div className="grid grid-cols-2 gap-3 p-3 rounded-lg bg-secondary/50 border border-border">
-                      <div>
-                        <label className="text-xs font-semibold text-foreground block mb-1">Litres Filled (Optional)</label>
-                        <Input type="number" step="0.1" placeholder="e.g. 150" value={row.litres} onChange={(e) => updateBulkRow(idx, { litres: e.target.value })} />
-                      </div>
-                      <div>
-                        <label className="text-xs font-semibold text-foreground block mb-1">Odometer at Pump (Optional)</label>
-                        <Input type="number" placeholder="KM reading" value={row.odometer_at_fill} onChange={(e) => updateBulkRow(idx, { odometer_at_fill: e.target.value })} />
-                      </div>
-                    </div>
+              className="space-y-4 py-4"
+            >
+              <div>
+                <label className="text-xs font-semibold text-foreground block mb-1">Expense Category</label>
+                <Controller
+                  control={control}
+                  name="category"
+                  render={({ field }) => (
+                    <CategorySelect
+                      value={field.value}
+                      onChange={field.onChange}
+                      suggestions={(trip.expenses || []).map((e) => e.category)}
+                    />
                   )}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-xs font-semibold text-foreground block mb-1">Date &amp; Time Incurred</label>
-                      <Input type="datetime-local" value={row.incurred_at} onChange={(e) => updateBulkRow(idx, { incurred_at: e.target.value })} />
-                    </div>
-                    <div>
-                      <label className="text-xs font-semibold text-foreground block mb-1">Notes / Receipt Number</label>
-                      <Input placeholder="Receipt ref, vendor, location..." value={row.notes} onChange={(e) => updateBulkRow(idx, { notes: e.target.value })} />
-                    </div>
+                />
+                {expenseErrors.category && (
+                  <p className="text-[11px] text-destructive mt-1">{expenseErrors.category.message}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-foreground block mb-1">Amount (KES)</label>
+                <Input
+                  type="number"
+                  step="10"
+                  placeholder="Enter amount"
+                  {...register('amount', {
+                    setValueAs: (v) => (v === '' || v === undefined || v === null || Number.isNaN(Number(v)) ? undefined : Number(v)),
+                  })}
+                />
+                {expenseErrors.amount && (
+                  <p className="text-[11px] text-destructive mt-1">{expenseErrors.amount.message}</p>
+                )}
+              </div>
+
+              {watchCategory === 'fuel' && (
+                <div className="grid grid-cols-2 gap-3 p-3 rounded-lg bg-secondary/50 border border-border">
+                  <div>
+                    <label className="text-xs font-semibold text-foreground block mb-1">Litres Filled (Optional)</label>
+                    <Input
+                      type="number"
+                      step="0.1"
+                      placeholder="e.g. 150"
+                      {...register('litres', { setValueAs: (v) => (v === '' || v === undefined || v === null ? null : Number(v)) })}
+                    />
                   </div>
-                  <FileUpload onFilesSelect={(files) => updateBulkRow(idx, { receipts: files })} label="Attach Receipts or Documents (optional)" />
+                  <div>
+                    <label className="text-xs font-semibold text-foreground block mb-1">Odometer at Pump (Optional)</label>
+                    <Input
+                      type="number"
+                      placeholder="KM reading"
+                      {...register('odometer_at_fill', { setValueAs: (v) => (v === '' || v === undefined || v === null ? null : Number(v)) })}
+                    />
+                  </div>
                 </div>
-              ))}
+              )}
+
+              <div>
+                <label className="text-xs font-semibold text-foreground block mb-1">Date &amp; Time Incurred</label>
+                <Input type="datetime-local" {...register('incurred_at')} placeholder="" />
+                {expenseErrors.incurred_at && <p className="text-[11px] text-destructive mt-1">{expenseErrors.incurred_at.message}</p>}
+              </div>
+
+              <FileUpload onFilesSelect={setSelectedReceipts} label="Attach Receipts or Documents (multiple allowed)" />
+
+              <div>
+                <label className="text-xs font-semibold text-foreground block mb-1">Notes / Receipt Number</label>
+                <Input placeholder="Receipt ref, vendor, location..." {...register('notes')} />
+              </div>
+
+              <SheetFooter className="mt-6">
+                <Button type="button" variant="outline" onClick={() => setAddExpenseOpen(false)} disabled={expenseMutation.isPending}>Cancel</Button>
+                <Button type="submit" disabled={expenseMutation.isPending}>{expenseMutation.isPending ? 'Submitting...' : 'Save Expense'}</Button>
+              </SheetFooter>
+            </form>
+          ) : (
+            <div className="space-y-4 py-4">
+              <p className="text-[11px] text-muted-foreground">Add multiple expenses at once. Each row is saved as its own expense (same as single save). Fuel rows can include litres/odometer.</p>
+              <div className="space-y-3">
+                {bulkExpenses.map((row, idx) => (
+                  <div key={idx} className="rounded-lg border border-border bg-secondary/20 p-3 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-foreground">Expense {idx + 1}</span>
+                      <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-destructive hover:text-destructive" onClick={() => removeBulkRow(idx)} disabled={bulkExpenses.length === 1 || bulkSaving}>Remove</Button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-xs font-semibold text-foreground block mb-1">Expense Category</label>
+                        <CategorySelect value={row.category} onChange={(v) => updateBulkRow(idx, { category: v })} suggestions={(trip.expenses || []).map((e) => e.category)} />
+                      </div>
+                      <div>
+                        <label className="text-xs font-semibold text-foreground block mb-1">Amount (KES)</label>
+                        <Input type="number" step="10" placeholder="Enter amount" value={row.amount} onChange={(e) => updateBulkRow(idx, { amount: e.target.value })} />
+                      </div>
+                    </div>
+                    {row.category === 'fuel' && (
+                      <div className="grid grid-cols-2 gap-3 p-3 rounded-lg bg-secondary/50 border border-border">
+                        <div>
+                          <label className="text-xs font-semibold text-foreground block mb-1">Litres Filled (Optional)</label>
+                          <Input type="number" step="0.1" placeholder="e.g. 150" value={row.litres} onChange={(e) => updateBulkRow(idx, { litres: e.target.value })} />
+                        </div>
+                        <div>
+                          <label className="text-xs font-semibold text-foreground block mb-1">Odometer at Pump (Optional)</label>
+                          <Input type="number" placeholder="KM reading" value={row.odometer_at_fill} onChange={(e) => updateBulkRow(idx, { odometer_at_fill: e.target.value })} />
+                        </div>
+                      </div>
+                    )}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-xs font-semibold text-foreground block mb-1">Date &amp; Time Incurred</label>
+                        <Input type="datetime-local" value={row.incurred_at} onChange={(e) => updateBulkRow(idx, { incurred_at: e.target.value })} />
+                      </div>
+                      <div>
+                        <label className="text-xs font-semibold text-foreground block mb-1">Notes / Receipt Number</label>
+                        <Input placeholder="Receipt ref, vendor, location..." value={row.notes} onChange={(e) => updateBulkRow(idx, { notes: e.target.value })} />
+                      </div>
+                    </div>
+                    <FileUpload onFilesSelect={(files) => updateBulkRow(idx, { receipts: files })} label="Attach Receipts or Documents (optional)" />
+                  </div>
+                ))}
+              </div>
+              <Button type="button" variant="outline" size="sm" onClick={addBulkRow} disabled={bulkSaving}><Plus className="mr-1.5 h-4 w-4" />Add another expense</Button>
+              <SheetFooter className="mt-6">
+                <Button type="button" variant="outline" onClick={() => setAddExpenseOpen(false)} disabled={bulkSaving}>Cancel</Button>
+                <Button type="button" onClick={submitBulkExpenses} disabled={bulkSaving}>{bulkSaving ? 'Saving...' : `Save ${bulkExpenses.length} Expense${bulkExpenses.length === 1 ? '' : 's'}`}</Button>
+              </SheetFooter>
             </div>
-            <Button type="button" variant="outline" size="sm" onClick={addBulkRow} disabled={bulkSaving}><Plus className="mr-1.5 h-4 w-4" />Add another expense</Button>
-            <SheetFooter className="mt-6">
-              <Button type="button" variant="outline" onClick={() => setAddExpenseOpen(false)} disabled={bulkSaving}>Cancel</Button>
-              <Button type="button" onClick={submitBulkExpenses} disabled={bulkSaving}>{bulkSaving ? 'Saving...' : `Save ${bulkExpenses.length} Expense${bulkExpenses.length === 1 ? '' : 's'}`}</Button>
-            </SheetFooter>
-          </div>
           )}
         </SheetContent>
       </Sheet>

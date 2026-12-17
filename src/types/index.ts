@@ -499,10 +499,14 @@ export interface TripDocumentFile {
   original_name: string;
   mime_type: string;
   size_bytes: number;
+  page_count?: number;
   page_order: number;
   replaced_by_file_id?: number | null;
   is_current: boolean;
+  is_image?: boolean;
+  is_pdf?: boolean;
   download_url: string;
+  page_urls?: string[];
   uploaded_by?: number;
   uploaded_at?: string;
 }
