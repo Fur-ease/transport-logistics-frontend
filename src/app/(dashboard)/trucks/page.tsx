@@ -137,6 +137,7 @@ export default function TrucksPage() {
   const [coupleTruck, setCoupleTruck] = useState<Truck | null>(null);
   const [uncoupleTruck, setUncoupleTruck] = useState<Truck | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [originalInsurance, setOriginalInsurance] = useState<{ expiry: string; number: string }>({ expiry: '', number: '' });
 
   React.useEffect(() => {
     const timer = setTimeout(() => {
@@ -245,8 +246,24 @@ export default function TrucksPage() {
     setSheetOpen(true);
   };
 
-  const openEdit = (truck: Truck) => {
+  const openEdit = async (truck: Truck) => {
     setEditingTruck(truck);
+    let insuranceExpiry = truck.insurance_expiry || '';
+    let insuranceNumber = '';
+    try {
+      const res = await api.get<{ data: Truck & { compliance_documents?: any[] } }>(`/trucks/${truck.id}`);
+      const docs = (res as any)?.data?.compliance_documents || [];
+      const latestInsurance = docs
+        .filter((d: any) => d.type === 'insurance')
+        .sort((a: any, b: any) => String(b.expiry_date || '').localeCompare(String(a.expiry_date || '')))[0];
+      if (latestInsurance) {
+        insuranceExpiry = String(latestInsurance.expiry_date || insuranceExpiry).slice(0, 10);
+        insuranceNumber = latestInsurance.document_number || '';
+      }
+    } catch {
+      // fall back to list data
+    }
+    setOriginalInsurance({ expiry: insuranceExpiry, number: insuranceNumber });
     reset({
       reg_number: truck.reg_number,
       make: truck.make,
@@ -256,8 +273,8 @@ export default function TrucksPage() {
       capacity_tons: Number(truck.capacity_tons),
       odometer_km: Number(truck.odometer_km),
       status: truck.status,
-      insurance_expiry: '',
-      insurance_number: '',
+      insurance_expiry: insuranceExpiry,
+      insurance_number: insuranceNumber,
     });
     setSheetOpen(true);
   };
@@ -271,6 +288,17 @@ export default function TrucksPage() {
           ...truckPayload,
           version: editingTruck.version ?? 1,
         });
+        const insuranceChanged =
+          (insurance_expiry || '') !== (originalInsurance.expiry || '') ||
+          (insurance_number || '') !== (originalInsurance.number || '');
+        if (insurance_expiry && insuranceChanged) {
+          await api.post('/compliance', {
+            truck_id: editingTruck.id,
+            type: 'insurance',
+            expiry_date: insurance_expiry,
+            document_number: insurance_number || undefined,
+          });
+        }
       } else {
         const res = await api.post<{ data: Truck }>('/trucks', truckPayload);
         const newId = (res as any)?.data?.id;
@@ -1004,26 +1032,26 @@ export default function TrucksPage() {
                   </select>
                 </div>
 
-                {!editingTruck && (
-                  <div className="w-full min-w-0 rounded-xl border border-border bg-muted/20 p-4">
-                    <div className="mb-3 space-y-1">
-                      <p className="text-xs font-semibold text-foreground">Truck Insurance</p>
-                      <p className="text-[11px] text-muted-foreground leading-relaxed">
-                        Optional. Add expiry to get sidebar alerts (can also be added later in Compliance).
-                      </p>
+                <div className="w-full min-w-0 rounded-xl border border-border bg-muted/20 p-4">
+                  <div className="mb-3 space-y-1">
+                    <p className="text-xs font-semibold text-foreground">Truck Insurance</p>
+                    <p className="text-[11px] text-muted-foreground leading-relaxed">
+                      {editingTruck
+                        ? 'Renew by setting a new expiry date (saves a new insurance record).'
+                        : 'Optional. Add expiry to get sidebar alerts (can also be added later in Compliance).'}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 gap-4">
+                    <div className="min-w-0 space-y-1.5">
+                      <label className="text-xs font-medium text-foreground block">Insurance Expiry</label>
+                      <Input type="date" {...register('insurance_expiry')} className="block w-full min-w-0 max-w-full" />
                     </div>
-                    <div className="grid grid-cols-1 gap-4">
-                      <div className="min-w-0 space-y-1.5">
-                        <label className="text-xs font-medium text-foreground block">Insurance Expiry</label>
-                        <Input type="date" {...register('insurance_expiry')} className="block w-full min-w-0 max-w-full" />
-                      </div>
-                      <div className="min-w-0 space-y-1.5">
-                        <label className="text-xs font-medium text-foreground block">Policy No. <span className="text-muted-foreground font-normal">(optional)</span></label>
-                        <Input placeholder="e.g. POL-12345" {...register('insurance_number')} className="block w-full min-w-0 max-w-full" />
-                      </div>
+                    <div className="min-w-0 space-y-1.5">
+                      <label className="text-xs font-medium text-foreground block">Policy No. <span className="text-muted-foreground font-normal">(optional)</span></label>
+                      <Input placeholder="e.g. POL-12345" {...register('insurance_number')} className="block w-full min-w-0 max-w-full" />
                     </div>
                   </div>
-                )}
+                </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

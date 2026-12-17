@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -93,10 +94,11 @@ const statusOptions = [
 
 export default function InvoicesPage() {
   const queryClient = useQueryClient();
+  const searchParams = useSearchParams();
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
-  const [customerFilter, setCustomerFilter] = useState('');
+  const [customerFilter, setCustomerFilter] = useState(() => searchParams.get('customer_id') || '');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [sort, setSort] = useState('due_date');
@@ -104,6 +106,14 @@ export default function InvoicesPage() {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(15);
   const [filtersOpen, setFiltersOpen] = useState(false);
+
+  useEffect(() => {
+    const cid = searchParams.get('customer_id') || '';
+    const q = searchParams.get('search') || '';
+    if (cid !== customerFilter) { setCustomerFilter(cid); setPage(1); }
+    if (q && q !== searchInput) { setSearchInput(q); setSearch(q); setPage(1); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);

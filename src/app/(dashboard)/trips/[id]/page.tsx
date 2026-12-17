@@ -130,8 +130,19 @@ export default function TripDetailPage() {
 
   const [addExpenseOpen, setAddExpenseOpen] = useState(false);
   const [selectedReceipts, setSelectedReceipts] = useState<File[]>([]);
+  const [expenseEntryMode, setExpenseEntryMode] = useState<'single' | 'bulk'>('single');
+  const [bulkExpenses, setBulkExpenses] = useState<Array<{
+    category: string;
+    amount: string;
+    litres: string;
+    odometer_at_fill: string;
+    incurred_at: string;
+    notes: string;
+    receipts: File[];
+  }>>([{ category: '', amount: '', litres: '', odometer_at_fill: '', incurred_at: getCurrentLocalDateTime(), notes: '', receipts: [] }]);
+  const [bulkSaving, setBulkSaving] = useState(false);
 
-  const openAddExpenseModal = () => {
+  const openAddExpenseModal = (mode: 'single' | 'bulk' = 'single') => {
     resetExpenseForm({
       category: '',
       amount: undefined as unknown as number,
@@ -141,6 +152,8 @@ export default function TripDetailPage() {
       notes: '',
     });
     setSelectedReceipts([]);
+    setExpenseEntryMode(mode);
+    setBulkExpenses([{ category: '', amount: '', litres: '', odometer_at_fill: '', incurred_at: getCurrentLocalDateTime(), notes: '', receipts: [] }]);
     setAddExpenseOpen(true);
   };
 
@@ -283,33 +296,37 @@ export default function TripDetailPage() {
 
   const watchCategory = watch('category');
 
+  const buildExpenseFormData = (payload: {
+    category: string;
+    amount: number;
+    litres?: number | null;
+    odometer_at_fill?: number | null;
+    incurred_at: string;
+    notes?: string | null;
+    receipts?: File[];
+  }) => {
+    const data = new FormData();
+    data.append('category', payload.category);
+    data.append('amount', String(payload.amount));
+    if (payload.litres !== undefined && payload.litres !== null && !Number.isNaN(payload.litres)) data.append('litres', String(payload.litres));
+    if (payload.odometer_at_fill !== undefined && payload.odometer_at_fill !== null && !Number.isNaN(payload.odometer_at_fill)) data.append('odometer_at_fill', String(payload.odometer_at_fill));
+    let incurredAtIso = payload.incurred_at;
+    try { const d = new Date(payload.incurred_at); if (!Number.isNaN(d.getTime())) incurredAtIso = d.toISOString(); } catch { incurredAtIso = payload.incurred_at; }
+    data.append('incurred_at', incurredAtIso);
+    if (payload.notes) data.append('notes', payload.notes);
+    (payload.receipts || []).forEach((file) => data.append('receipts[]', file));
+    return data;
+  };
+
   // Submit expense mutation
   const expenseMutation = useMutation({
     mutationFn: async (formData: ExpenseFormData) => {
-      const data = new FormData();
-      data.append('category', formData.category);
-      data.append('amount', String(formData.amount));
-      if (formData.litres !== undefined && formData.litres !== null && !isNaN(formData.litres)) {
-        data.append('litres', String(formData.litres));
-      }
-      if (formData.odometer_at_fill !== undefined && formData.odometer_at_fill !== null && !isNaN(formData.odometer_at_fill)) {
-        data.append('odometer_at_fill', String(formData.odometer_at_fill));
-      }
-      // send as ISO instant so stored/displayed time matches the selected local date & time
-      let incurredAtIso = formData.incurred_at;
-      try {
-        const d = new Date(formData.incurred_at);
-        if (!isNaN(d.getTime())) {
-          incurredAtIso = d.toISOString();
-        }
-      } catch {
-        incurredAtIso = formData.incurred_at;
-      }
-      data.append('incurred_at', incurredAtIso);
-      if (formData.notes) data.append('notes', formData.notes);
-      selectedReceipts.forEach((file) => data.append('receipts[]', file));
-
-      return api.upload(`/trips/${tripId}/expenses`, data);
+      return api.upload(`/trips/${tripId}/expenses`, buildExpenseFormData({
+        ...formData,
+        litres: formData.litres ?? null,
+        odometer_at_fill: formData.odometer_at_fill ?? null,
+        receipts: selectedReceipts,
+      }));
     },
     onSuccess: async () => {
       await syncFinancialState(queryClient);
@@ -329,6 +346,61 @@ export default function TripDetailPage() {
       toast.error(err.message || 'Failed to submit expense');
     },
   });
+
+  const updateBulkRow = (idx: number, patch: Partial<(typeof bulkExpenses)[number]>) => {
+    setBulkExpenses((rows) => rows.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
+  };
+  const addBulkRow = () => setBulkExpenses((rows) => [...rows, { category: '', amount: '', litres: '', odometer_at_fill: '', incurred_at: getCurrentLocalDateTime(), notes: '', receipts: [] }]);
+  const removeBulkRow = (idx: number) => setBulkExpenses((rows) => (rows.length === 1 ? rows : rows.filter((_, i) => i !== idx)));
+
+  const submitBulkExpenses = async () => {
+    const normalized = bulkExpenses.map((r) => ({
+      ...r,
+      amountNum: r.amount === '' ? NaN : Number(r.amount),
+      litresNum: r.litres === '' ? null : Number(r.litres),
+      odoNum: r.odometer_at_fill === '' ? null : Number(r.odometer_at_fill),
+    }));
+    for (let i = 0; i < normalized.length; i++) {
+      const r = normalized[i];
+      if (!r.category) { toast.error(`Row ${i + 1}: category is required`); return; }
+      if (!Number.isFinite(r.amountNum) || r.amountNum <= 0) { toast.error(`Row ${i + 1}: valid amount is required`); return; }
+      if (!r.incurred_at) { toast.error(`Row ${i + 1}: date/time is required`); return; }
+      if (r.category === 'fuel') {
+        if (r.litres !== '' && (!Number.isFinite(r.litresNum as number) || (r.litresNum as number) <= 0)) { toast.error(`Row ${i + 1}: litres must be greater than 0`); return; }
+        if (r.odometer_at_fill !== '' && (!Number.isFinite(r.odoNum as number) || (r.odoNum as number) < 0)) { toast.error(`Row ${i + 1}: odometer is invalid`); return; }
+      }
+    }
+    setBulkSaving(true);
+    let ok = 0;
+    const failed: string[] = [];
+    for (let i = 0; i < normalized.length; i++) {
+      const r = normalized[i];
+      try {
+        await api.upload(`/trips/${tripId}/expenses`, buildExpenseFormData({
+          category: r.category,
+          amount: r.amountNum,
+          litres: r.category === 'fuel' ? r.litresNum : null,
+          odometer_at_fill: r.category === 'fuel' ? r.odoNum : null,
+          incurred_at: r.incurred_at,
+          notes: r.notes || undefined,
+          receipts: r.receipts,
+        }));
+        ok++;
+      } catch (e: any) {
+        failed.push(`Row ${i + 1}: ${e?.message || 'failed'}`);
+      }
+    }
+    await syncFinancialState(queryClient);
+    setBulkSaving(false);
+    if (failed.length === 0) {
+      toast.success(`${ok} expense${ok === 1 ? '' : 's'} recorded successfully`);
+      setAddExpenseOpen(false);
+      setBulkExpenses([{ category: '', amount: '', litres: '', odometer_at_fill: '', incurred_at: getCurrentLocalDateTime(), notes: '', receipts: [] }]);
+    } else {
+      toast.error(`${ok} saved, ${failed.length} failed. ${failed[0]}`);
+      setBulkExpenses((rows) => rows.filter((_, idx) => failed.some((f) => f.startsWith(`Row ${idx + 1}:`))));
+    }
+  };
 
   // Approve / Reject expense mutation
   const expenseStatusMutation = useMutation({
@@ -546,10 +618,18 @@ export default function TripDetailPage() {
             <Button
               variant="success"
               size="sm"
-              onClick={openAddExpenseModal}
+              onClick={() => openAddExpenseModal('single')}
             >
               <Plus className="mr-1.5 h-4 w-4" />
               <span>Add Expense</span>
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => openAddExpenseModal('bulk')}
+              className="bg-blue-600 hover:bg-blue-700 text-white"
+            >
+              <Plus className="mr-1.5 h-4 w-4" />
+              <span>Add Bulk Expenses</span>
             </Button>
           </div>
         }
@@ -744,10 +824,16 @@ export default function TripDetailPage() {
                       Fuel, driver per diems, tolls, cess, and emergency repairs incurred on this trip
                     </CardDescription>
                   </div>
-                  <Button size="sm" onClick={openAddExpenseModal}>
-                    <Plus className="mr-1.5 h-4 w-4" />
-                    <span>Add Expense</span>
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button size="sm" onClick={() => openAddExpenseModal('single')}>
+                      <Plus className="mr-1.5 h-4 w-4" />
+                      <span>Add Expense</span>
+                    </Button>
+                    <Button size="sm" onClick={() => openAddExpenseModal('bulk')} className="bg-blue-600 hover:bg-blue-700 text-white">
+                      <Plus className="mr-1.5 h-4 w-4" />
+                      <span>Add Bulk Expenses</span>
+                    </Button>
+                  </div>
                 </CardHeader>
                 <CardContent className="p-0">
                   {/* Mobile Direct Expenses Cards */}
@@ -885,19 +971,6 @@ export default function TripDetailPage() {
                                   </Button>
                                 </>
                               )}
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-                                onClick={() => {
-                                  setExpenseToReassign(exp);
-                                  setReassignModalOpen(true);
-                                }}
-                                title="Reassign to another trip"
-                              >
-                                <RefreshCw className="h-3.5 w-3.5 mr-1" />
-                                Reassign
-                              </Button>
                             </div>
                           </div>
                         );
@@ -1051,19 +1124,6 @@ export default function TripDetailPage() {
                                         </Button>
                                       </>
                                     )}
-                                    <Button
-                                      size="sm"
-                                      variant="ghost"
-                                      className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-                                      onClick={() => {
-                                        setExpenseToReassign(exp);
-                                        setReassignModalOpen(true);
-                                      }}
-                                      title="Reassign to another trip"
-                                    >
-                                      <RefreshCw className="h-3.5 w-3.5 mr-1" />
-                                      Reassign
-                                    </Button>
                                   </div>
                                 </td>
                               </tr>
@@ -1729,14 +1789,18 @@ export default function TripDetailPage() {
 
       {/* Add Expense Sheet / Drawer */}
       <Sheet open={addExpenseOpen} onOpenChange={setAddExpenseOpen}>
-        <SheetContent side="right" className="w-[calc(100vw-1rem)] sm:max-w-md max-h-[92vh] sm:max-h-none overflow-y-auto">
+        <SheetContent side="right" className="w-[calc(100vw-1rem)] sm:max-w-2xl max-h-[92vh] overflow-y-auto">
           <SheetHeader>
-            <SheetTitle>Record Trip Expense</SheetTitle>
-            <SheetDescription>
-              Submit an operational expense for {trip.reference}.
-            </SheetDescription>
+            <SheetTitle>Record Trip Expense{expenseEntryMode === 'bulk' ? 's' : ''}</SheetTitle>
+            <SheetDescription>Submit operational expense(s) for {trip.reference}. Same fields as single entry.</SheetDescription>
           </SheetHeader>
 
+          <div className="flex items-center gap-1.5 mt-3">
+            <button type="button" onClick={() => setExpenseEntryMode('single')} className={`px-3 py-1.5 text-xs font-semibold rounded-md border transition-colors ${expenseEntryMode === 'single' ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-muted-foreground border-border hover:text-foreground'}`}>Single</button>
+            <button type="button" onClick={() => setExpenseEntryMode('bulk')} className={`px-3 py-1.5 text-xs font-semibold rounded-md border transition-colors ${expenseEntryMode === 'bulk' ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-muted-foreground border-border hover:text-foreground'}`}>Bulk add</button>
+          </div>
+
+          {expenseEntryMode === 'single' ? (
           <form
             onSubmit={handleSubmit(
               (d) => expenseMutation.mutate(d),
@@ -1780,7 +1844,6 @@ export default function TripDetailPage() {
               )}
             </div>
 
-            {/* Dynamic fuel fields */}
             {watchCategory === 'fuel' && (
               <div className="grid grid-cols-2 gap-3 p-3 rounded-lg bg-secondary/50 border border-border">
                 <div>
@@ -1789,26 +1852,16 @@ export default function TripDetailPage() {
                     type="number"
                     step="0.1"
                     placeholder="e.g. 150"
-                    {...register('litres', {
-                      setValueAs: (v) => (v === '' || v === undefined || v === null ? null : Number(v)),
-                    })}
+                    {...register('litres', { setValueAs: (v) => (v === '' || v === undefined || v === null ? null : Number(v)) })}
                   />
-                  {expenseErrors.litres && (
-                    <p className="text-[11px] text-destructive mt-1">{expenseErrors.litres.message}</p>
-                  )}
                 </div>
                 <div>
                   <label className="text-xs font-semibold text-foreground block mb-1">Odometer at Pump (Optional)</label>
                   <Input
                     type="number"
                     placeholder="KM reading"
-                    {...register('odometer_at_fill', {
-                      setValueAs: (v) => (v === '' || v === undefined || v === null ? null : Number(v)),
-                    })}
+                    {...register('odometer_at_fill', { setValueAs: (v) => (v === '' || v === undefined || v === null ? null : Number(v)) })}
                   />
-                  {expenseErrors.odometer_at_fill && (
-                    <p className="text-[11px] text-destructive mt-1">{expenseErrors.odometer_at_fill.message}</p>
-                  )}
                 </div>
               </div>
             )}
@@ -1816,12 +1869,9 @@ export default function TripDetailPage() {
             <div>
               <label className="text-xs font-semibold text-foreground block mb-1">Date &amp; Time Incurred</label>
               <Input type="datetime-local" {...register('incurred_at')} placeholder="" />
-              {expenseErrors.incurred_at && (
-                <p className="text-[11px] text-destructive mt-1">{expenseErrors.incurred_at.message}</p>
-              )}
+              {expenseErrors.incurred_at && <p className="text-[11px] text-destructive mt-1">{expenseErrors.incurred_at.message}</p>}
             </div>
 
-            {/* Receipt/Document Uploads */}
             <FileUpload onFilesSelect={setSelectedReceipts} label="Attach Receipts or Documents (multiple allowed)" />
 
             <div>
@@ -1830,19 +1880,63 @@ export default function TripDetailPage() {
             </div>
 
             <SheetFooter className="mt-6">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setAddExpenseOpen(false)}
-                disabled={expenseMutation.isPending}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={expenseMutation.isPending}>
-                {expenseMutation.isPending ? 'Submitting...' : 'Save Expense'}
-              </Button>
+              <Button type="button" variant="outline" onClick={() => setAddExpenseOpen(false)} disabled={expenseMutation.isPending}>Cancel</Button>
+              <Button type="submit" disabled={expenseMutation.isPending}>{expenseMutation.isPending ? 'Submitting...' : 'Save Expense'}</Button>
             </SheetFooter>
           </form>
+          ) : (
+          <div className="space-y-4 py-4">
+            <p className="text-[11px] text-muted-foreground">Add multiple expenses at once. Each row is saved as its own expense (same as single save). Fuel rows can include litres/odometer.</p>
+            <div className="space-y-3">
+              {bulkExpenses.map((row, idx) => (
+                <div key={idx} className="rounded-lg border border-border bg-secondary/20 p-3 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-foreground">Expense {idx + 1}</span>
+                    <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-destructive hover:text-destructive" onClick={() => removeBulkRow(idx)} disabled={bulkExpenses.length === 1 || bulkSaving}>Remove</Button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs font-semibold text-foreground block mb-1">Expense Category</label>
+                      <CategorySelect value={row.category} onChange={(v) => updateBulkRow(idx, { category: v })} suggestions={(trip.expenses || []).map((e) => e.category)} />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-foreground block mb-1">Amount (KES)</label>
+                      <Input type="number" step="10" placeholder="Enter amount" value={row.amount} onChange={(e) => updateBulkRow(idx, { amount: e.target.value })} />
+                    </div>
+                  </div>
+                  {row.category === 'fuel' && (
+                    <div className="grid grid-cols-2 gap-3 p-3 rounded-lg bg-secondary/50 border border-border">
+                      <div>
+                        <label className="text-xs font-semibold text-foreground block mb-1">Litres Filled (Optional)</label>
+                        <Input type="number" step="0.1" placeholder="e.g. 150" value={row.litres} onChange={(e) => updateBulkRow(idx, { litres: e.target.value })} />
+                      </div>
+                      <div>
+                        <label className="text-xs font-semibold text-foreground block mb-1">Odometer at Pump (Optional)</label>
+                        <Input type="number" placeholder="KM reading" value={row.odometer_at_fill} onChange={(e) => updateBulkRow(idx, { odometer_at_fill: e.target.value })} />
+                      </div>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs font-semibold text-foreground block mb-1">Date &amp; Time Incurred</label>
+                      <Input type="datetime-local" value={row.incurred_at} onChange={(e) => updateBulkRow(idx, { incurred_at: e.target.value })} />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-foreground block mb-1">Notes / Receipt Number</label>
+                      <Input placeholder="Receipt ref, vendor, location..." value={row.notes} onChange={(e) => updateBulkRow(idx, { notes: e.target.value })} />
+                    </div>
+                  </div>
+                  <FileUpload onFilesSelect={(files) => updateBulkRow(idx, { receipts: files })} label="Attach Receipts or Documents (optional)" />
+                </div>
+              ))}
+            </div>
+            <Button type="button" variant="outline" size="sm" onClick={addBulkRow} disabled={bulkSaving}><Plus className="mr-1.5 h-4 w-4" />Add another expense</Button>
+            <SheetFooter className="mt-6">
+              <Button type="button" variant="outline" onClick={() => setAddExpenseOpen(false)} disabled={bulkSaving}>Cancel</Button>
+              <Button type="button" onClick={submitBulkExpenses} disabled={bulkSaving}>{bulkSaving ? 'Saving...' : `Save ${bulkExpenses.length} Expense${bulkExpenses.length === 1 ? '' : 's'}`}</Button>
+            </SheetFooter>
+          </div>
+          )}
         </SheetContent>
       </Sheet>
 
