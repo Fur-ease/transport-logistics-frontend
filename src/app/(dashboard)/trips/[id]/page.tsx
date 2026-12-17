@@ -1015,7 +1015,7 @@ export default function TripDetailPage() {
                       Fuel, driver per diems, tolls, cess, and emergency repairs incurred on this trip
                     </CardDescription>
                   </div>
-                  <Button size="sm" onClick={openAddExpenseModal}>
+                  <Button size="sm" onClick={() => openAddExpenseModal('single')}>
                     <Plus className="mr-1.5 h-4 w-4" />
                     <span>Add Expense</span>
                   </Button>
