@@ -223,13 +223,12 @@ export default function InvoicesPage() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button
-              variant="outline"
               size="sm"
               onClick={handleExportExcel}
               disabled={isExporting}
-              className="h-8 px-2.5 text-xs"
+              className="h-8 px-3 text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm border-0"
             >
-              <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5 text-emerald-600" />
+              <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
               {isExporting ? 'Exporting...' : 'Export Excel'}
             </Button>
             <Button variant="ghost" size="sm" onClick={() => refetch()} disabled={isFetching} className="h-8 px-2 text-xs">
