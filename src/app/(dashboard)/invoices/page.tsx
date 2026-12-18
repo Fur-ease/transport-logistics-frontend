@@ -23,6 +23,7 @@ import {
   Copy,
   Building2,
   Download,
+  FileSpreadsheet,
   Paperclip,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -53,7 +54,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/DropdownMenu';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { api, openProtectedFile, openProtectedApiPdf } from '@/lib/api';
+import { api, openProtectedFile, openProtectedApiPdf, downloadProtectedApiFile } from '@/lib/api';
 import { LIVE_REFETCH_MS, syncFinancialState } from '@/lib/liveSync';
 import { formatKES, formatDate, formatDateTime } from '@/lib/formatters';
 import { Invoice, Payment, Customer } from '@/types';
@@ -121,6 +122,7 @@ export default function InvoicesPage() {
   const [voidingPayment, setVoidingPayment] = useState<Payment | null>(null);
   const [detailsModalInvoice, setDetailsModalInvoice] = useState<Invoice | null>(null);
   const [paymentProof, setPaymentProof] = useState<File | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => { setSearch(searchInput); setPage(1); }, 350);
@@ -194,15 +196,46 @@ export default function InvoicesPage() {
     setSort('due_date'); setDirection('asc');
   };
 
+  const handleExportExcel = async () => {
+    try {
+      setIsExporting(true);
+      const dateStr = new Date().toISOString().slice(0, 10);
+      await downloadProtectedApiFile('/invoices/export', `invoices-${dateStr}.csv`, {
+        status: statusFilter,
+        search: search || undefined,
+        customer_id: customerFilter || undefined,
+        from: fromDate || undefined,
+        to: toDate || undefined,
+      });
+      toast.success('Invoices exported to Excel (CSV)');
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : 'Failed to export invoices');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Invoices & Billing"
         description="Real-time invoice tracking, payments, credit notes and receivables. All amounts in KES."
         actions={
-          <Button variant="ghost" size="sm" onClick={() => refetch()} disabled={isFetching} className="h-8 px-2 text-xs">
-            <RefreshCw className={`mr-1 h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} /> Refresh
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExportExcel}
+              disabled={isExporting}
+              className="h-8 px-2.5 text-xs"
+            >
+              <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5 text-emerald-600" />
+              {isExporting ? 'Exporting...' : 'Export Excel'}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => refetch()} disabled={isFetching} className="h-8 px-2 text-xs">
+              <RefreshCw className={`mr-1 h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} /> Refresh
+            </Button>
+          </div>
         }
       />
 

@@ -94,6 +94,50 @@ export async function openProtectedApiPdf(endpoint: string, filename?: string): 
   setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
 }
 
+export async function downloadProtectedApiFile(
+  endpoint: string,
+  filename: string,
+  params?: Record<string, string | number | undefined | null>
+): Promise<void> {
+  const token = getAuthToken();
+  const headers: HeadersInit = {};
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  if (typeof window !== 'undefined') {
+    const impersonatedOrgId = localStorage.getItem('haultrack_impersonated_org_id');
+    if (impersonatedOrgId) {
+      headers['X-Organization-Id'] = impersonatedOrgId;
+    }
+  }
+
+  let url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
+  if (params) {
+    const search = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') {
+        search.append(k, String(v));
+      }
+    });
+    const qs = search.toString();
+    if (qs) url += (url.includes('?') ? '&' : '?') + qs;
+  }
+
+  const response = await fetch(url, { headers, credentials: 'include' });
+  if (!response.ok) {
+    throw new ApiError(`Failed to export file (${response.status})`, response.status);
+  }
+
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = objectUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+}
+
 export class ApiError extends Error {
   status: number;
   errors?: Record<string, string[]>;
