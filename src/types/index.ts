@@ -41,6 +41,11 @@ export interface SaasOrganization {
 export interface Organization {
   id: number;
   name: string;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  tax_pin?: string | null;
+  bank_details?: string | null;
   slug: string;
   currency: string;
   timezone: string;

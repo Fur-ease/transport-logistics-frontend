@@ -213,11 +213,21 @@ export default function SettingsPage() {
 
   // Org form state
   const [orgName, setOrgName] = useState('');
+  const [orgPhone, setOrgPhone] = useState('');
+  const [orgEmail, setOrgEmail] = useState('');
+  const [orgAddress, setOrgAddress] = useState('');
+  const [orgTaxPin, setOrgTaxPin] = useState('');
+  const [orgBankDetails, setOrgBankDetails] = useState('');
   const [fuelThreshold, setFuelThreshold] = useState<number>(20);
 
   React.useEffect(() => {
     if (org) {
       setOrgName(org.name);
+      setOrgPhone(org.phone || '');
+      setOrgEmail(org.email || '');
+      setOrgAddress(org.address || '');
+      setOrgTaxPin(org.tax_pin || '');
+      setOrgBankDetails(org.bank_details || '');
       setFuelThreshold(org.fuel_alert_threshold_pct || 20);
     }
   }, [org]);
@@ -226,6 +236,11 @@ export default function SettingsPage() {
     mutationFn: () =>
       api.put('/settings/organization', {
         name: orgName,
+        phone: orgPhone || null,
+        email: orgEmail || null,
+        address: orgAddress || null,
+        tax_pin: orgTaxPin || null,
+        bank_details: orgBankDetails || null,
         fuel_alert_threshold_pct: fuelThreshold,
       }),
     onSuccess: async () => {
@@ -311,6 +326,62 @@ export default function SettingsPage() {
                   onChange={(e) => setOrgName(e.target.value)}
                   placeholder="e.g. Simba Hauliers Kenya Ltd"
                   className="w-full text-xs sm:text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="text-xs font-semibold text-foreground block mb-1">Company Phone</label>
+                  <Input
+                    value={orgPhone}
+                    onChange={(e) => setOrgPhone(e.target.value)}
+                    placeholder="e.g. +254 712 345 678"
+                    className="w-full text-xs sm:text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-foreground block mb-1">Company Email</label>
+                  <Input
+                    type="email"
+                    value={orgEmail}
+                    onChange={(e) => setOrgEmail(e.target.value)}
+                    placeholder="e.g. billing@simbahauliers.co.ke"
+                    className="w-full text-xs sm:text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="text-xs font-semibold text-foreground block mb-1">Physical / Postal Address</label>
+                  <Input
+                    value={orgAddress}
+                    onChange={(e) => setOrgAddress(e.target.value)}
+                    placeholder="e.g. Mombasa Road, Nairobi"
+                    className="w-full text-xs sm:text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-foreground block mb-1">Tax / KRA PIN</label>
+                  <Input
+                    value={orgTaxPin}
+                    onChange={(e) => setOrgTaxPin(e.target.value)}
+                    placeholder="e.g. P051234567A"
+                    className="w-full text-xs sm:text-sm font-mono uppercase"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-foreground block mb-1">
+                  Bank / Payment Instructions <span className="text-muted-foreground font-normal">(shown on generated invoices)</span>
+                </label>
+                <textarea
+                  rows={3}
+                  value={orgBankDetails}
+                  onChange={(e) => setOrgBankDetails(e.target.value)}
+                  placeholder="e.g. KCB Bank • Acc: 1234567890 • Paybill: 522522"
+                  className="w-full rounded-lg border border-input bg-card px-3 py-2 text-xs sm:text-sm text-foreground shadow-sm focus:outline-none focus:ring-1 focus:ring-primary"
                 />
               </div>
 

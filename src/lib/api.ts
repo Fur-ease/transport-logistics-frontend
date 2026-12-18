@@ -51,6 +51,49 @@ export async function openProtectedFile(path?: string | null): Promise<void> {
   }
 }
 
+export async function openProtectedApiPdf(endpoint: string, filename?: string): Promise<void> {
+  const token = getAuthToken();
+  const headers: HeadersInit = { Accept: 'application/pdf' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  if (typeof window !== 'undefined') {
+    const impersonatedOrgId = localStorage.getItem('haultrack_impersonated_org_id');
+    if (impersonatedOrgId) {
+      headers['X-Organization-Id'] = impersonatedOrgId;
+    }
+  }
+
+  const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
+  const response = await fetch(url, { headers, credentials: 'include' });
+  if (!response.ok) {
+    throw new ApiError(`Failed to generate PDF (${response.status})`, response.status);
+  }
+
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+
+  if (filename) {
+    const a = document.createElement('a');
+    a.href = objectUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } else {
+    const win = window.open(objectUrl, '_blank');
+    if (!win) {
+      const a = document.createElement('a');
+      a.href = objectUrl;
+      a.download = 'invoice.pdf';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+  }
+
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+}
+
 export class ApiError extends Error {
   status: number;
   errors?: Record<string, string[]>;

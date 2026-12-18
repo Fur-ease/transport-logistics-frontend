@@ -53,7 +53,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/DropdownMenu';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { api, openProtectedFile } from '@/lib/api';
+import { api, openProtectedFile, openProtectedApiPdf } from '@/lib/api';
 import { LIVE_REFETCH_MS, syncFinancialState } from '@/lib/liveSync';
 import { formatKES, formatDate, formatDateTime } from '@/lib/formatters';
 import { Invoice, Payment, Customer } from '@/types';
@@ -338,6 +338,17 @@ export default function InvoicesPage() {
                         <DropdownMenuContent align="end" className="w-52">
                           <DropdownMenuLabel>Actions</DropdownMenuLabel>
                           <DropdownMenuItem onClick={() => setDetailsModalInvoice(inv)} className="gap-2"><History className="h-3.5 w-3.5" />Details & audit</DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() =>
+                              openProtectedApiPdf(`/invoices/${inv.id}/pdf`, `invoice-${inv.number}.pdf`).catch((e) =>
+                                toast.error(e?.message || 'Failed to generate invoice PDF')
+                              )
+                            }
+                            className="gap-2"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            Generate / Download Invoice
+                          </DropdownMenuItem>
                           {inv.trip && <DropdownMenuItem asChild><Link href={`/trips/${inv.trip.id}`} className="flex items-center gap-2"><ArrowUpRight className="h-3.5 w-3.5" />Open trip</Link></DropdownMenuItem>}
                           {inv.status !== 'paid' && <DropdownMenuItem onClick={() => openPaymentModal(inv)} className="gap-2"><DollarSign className="h-3.5 w-3.5" />Record payment</DropdownMenuItem>}
                           <DropdownMenuItem onClick={() => setCreditNoteInvoice(inv)} className="gap-2"><FileBadge className="h-3.5 w-3.5" />Issue credit note</DropdownMenuItem>
@@ -473,7 +484,24 @@ export default function InvoicesPage() {
               <div className="space-y-2 pt-2 border-t border-border"><span className="font-semibold text-foreground text-sm flex items-center gap-1.5"><History className="h-4 w-4 text-primary" />Invoice Audit Trail</span><HistoryTimeline auditableType="invoice" auditableId={detailsModalInvoice.id} /></div>
             </div>
           )}
-          <DialogFooter><Button variant="outline" onClick={() => setDetailsModalInvoice(null)}>Close</Button></DialogFooter>
+          <DialogFooter className="flex flex-col-reverse sm:flex-row gap-2 sm:justify-between">
+            {detailsModalInvoice && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() =>
+                  openProtectedApiPdf(`/invoices/${detailsModalInvoice.id}/pdf`, `invoice-${detailsModalInvoice.number}.pdf`).catch((e) =>
+                    toast.error(e?.message || 'Failed to generate invoice PDF')
+                  )
+                }
+                className="w-full sm:w-auto"
+              >
+                <Download className="mr-1.5 h-4 w-4" />
+                Download Invoice PDF
+              </Button>
+            )}
+            <Button variant="outline" onClick={() => setDetailsModalInvoice(null)} className="w-full sm:w-auto">Close</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
