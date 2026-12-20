@@ -59,7 +59,7 @@ import {
   SheetFooter,
 } from '@/components/ui/Sheet';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { api, getFileUrl, openProtectedFile } from '@/lib/api';
+import { api, openProtectedFile } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { formatKES, formatKm, formatDate, formatDateTime } from '@/lib/formatters';
 import { LIVE_REFETCH_MS, syncFinancialState } from '@/lib/liveSync';
@@ -1065,40 +1065,41 @@ export default function TripDetailPage() {
                                 </p>
                               )}
                               {(exp.receipt_path || receipts?.length) && (
-                                <div className="text-[11px] text-primary space-y-0.5">
-                                  <span className="font-medium text-foreground/80">Receipts:</span>{' '}
-                                  {receipts?.length ? (
-                                    <div className="flex flex-wrap gap-x-2 gap-y-0.5 mt-0.5">
-                                      {receipts.map((r: any, idx: number) => {
+                                <div className="text-[11px] space-y-1">
+                                  <span className="font-medium text-foreground/80">Receipts / Documents:</span>
+                                  <div className="flex flex-wrap gap-1.5 mt-1">
+                                    {receipts?.length ? (
+                                      receipts.map((r: any, idx: number) => {
                                         const p = typeof r === 'string' ? r : r?.url || r?.path || r?.file_path;
-                                        const href = getFileUrl(p);
                                         const label = typeof r === 'string' ? `Receipt ${idx + 1}` : r?.name || r?.original_name || `Receipt ${idx + 1}`;
                                         const openPath = r?.id ? `/expenses/${exp.id}/attachments/${r.id}` : (p || `/expenses/${exp.id}/receipt`);
-                                        return href || r?.id ? (
-                                          <button
+                                        return (
+                                          <Button
                                             key={idx}
                                             type="button"
-                                            onClick={() => openProtectedFile(openPath).catch((e) => toast.error(e?.message || 'Unable to open receipt'))}
-                                            className="underline hover:text-primary/80"
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-7 px-2 text-[11px] gap-1"
+                                            onClick={() => openProtectedFile(openPath).catch((e) => toast.error(e?.message || 'Unable to open document'))}
                                           >
+                                            <FileText className="h-3 w-3" />
                                             {label}
-                                          </button>
-                                        ) : (
-                                          <span key={idx} className="text-muted-foreground">{label}</span>
+                                          </Button>
                                         );
-                                      })}
-                                    </div>
-                                  ) : getFileUrl(exp.receipt_path) ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => openProtectedFile(`/expenses/${exp.id}/receipt`).catch((e) => toast.error(e?.message || 'Unable to open receipt'))}
-                                      className="underline hover:text-primary/80 ml-1"
-                                    >
-                                      Open receipt
-                                    </button>
-                                  ) : (
-                                    <span className="text-muted-foreground ml-1">attached</span>
-                                  )}
+                                      })
+                                    ) : (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-7 px-2 text-[11px] gap-1"
+                                        onClick={() => openProtectedFile(`/expenses/${exp.id}/receipt`).catch((e) => toast.error(e?.message || 'Unable to open document'))}
+                                      >
+                                        <FileText className="h-3 w-3" />
+                                        Open PDF
+                                      </Button>
+                                    )}
+                                  </div>
                                 </div>
                               )}
                               {exp.fuel_analysis?.is_anomaly && (
@@ -1212,40 +1213,41 @@ export default function TripDetailPage() {
                                       </p>
                                     )}
                                     {(exp.receipt_path || receipts?.length) && (
-                                      <div className="text-[11px] text-primary space-y-0.5">
-                                        <span className="font-medium text-foreground/80">Receipts:</span>{' '}
-                                        {receipts?.length ? (
-                                          <div className="flex flex-wrap gap-x-2 gap-y-0.5 mt-0.5">
-                                            {receipts.map((r: any, idx: number) => {
+                                      <div className="text-[11px] space-y-1">
+                                        <span className="font-medium text-foreground/80">Receipts / Documents:</span>
+                                        <div className="flex flex-wrap gap-1.5 mt-1">
+                                          {receipts?.length ? (
+                                            receipts.map((r: any, idx: number) => {
                                               const p = typeof r === 'string' ? r : r?.url || r?.path || r?.file_path;
-                                              const href = getFileUrl(p);
                                               const label = typeof r === 'string' ? `Receipt ${idx + 1}` : r?.name || r?.original_name || `Receipt ${idx + 1}`;
                                               const openPath = r?.id ? `/expenses/${exp.id}/attachments/${r.id}` : (p || `/expenses/${exp.id}/receipt`);
-                                              return href || r?.id ? (
-                                                <button
+                                              return (
+                                                <Button
                                                   key={idx}
                                                   type="button"
-                                                  onClick={() => openProtectedFile(openPath).catch((e) => toast.error(e?.message || 'Unable to open receipt'))}
-                                                  className="underline hover:text-primary/80"
+                                                  size="sm"
+                                                  variant="outline"
+                                                  className="h-7 px-2 text-[11px] gap-1"
+                                                  onClick={() => openProtectedFile(openPath).catch((e) => toast.error(e?.message || 'Unable to open document'))}
                                                 >
+                                                  <FileText className="h-3 w-3" />
                                                   {label}
-                                                </button>
-                                              ) : (
-                                                <span key={idx} className="text-muted-foreground">{label}</span>
+                                                </Button>
                                               );
-                                            })}
-                                          </div>
-                                        ) : getFileUrl(exp.receipt_path) ? (
-                                          <button
-                                            type="button"
-                                            onClick={() => openProtectedFile(`/expenses/${exp.id}/receipt`).catch((e) => toast.error(e?.message || 'Unable to open receipt'))}
-                                            className="underline hover:text-primary/80 ml-1"
-                                          >
-                                            Open receipt
-                                          </button>
-                                        ) : (
-                                          <span className="text-muted-foreground ml-1">attached</span>
-                                        )}
+                                            })
+                                          ) : (
+                                            <Button
+                                              type="button"
+                                              size="sm"
+                                              variant="outline"
+                                              className="h-7 px-2 text-[11px] gap-1"
+                                              onClick={() => openProtectedFile(`/expenses/${exp.id}/receipt`).catch((e) => toast.error(e?.message || 'Unable to open document'))}
+                                            >
+                                              <FileText className="h-3 w-3" />
+                                              Open PDF
+                                            </Button>
+                                          )}
+                                        </div>
                                       </div>
                                     )}
                                     {exp.fuel_analysis?.is_anomaly && (

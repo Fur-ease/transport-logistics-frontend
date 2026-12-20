@@ -10,8 +10,21 @@ export function getFileUrl(path?: string | null): string | null {
 }
 
 export async function openProtectedFile(path?: string | null): Promise<void> {
-  const url = getFileUrl(path);
-  if (!url) throw new Error('No file path provided');
+  if (!path) throw new Error('No file path provided');
+
+  let url: string;
+  if (/^https?:\/\//i.test(path)) {
+    url = path;
+  } else if (path.startsWith('/storage/')) {
+    url = getFileUrl(path) as string;
+  } else if (path.startsWith('/')) {
+    // API-relative path (e.g. /expenses/1/receipt) - must use API base, not /storage
+    url = `${API_BASE_URL}${path}`;
+  } else {
+    const resolved = getFileUrl(path);
+    if (!resolved) throw new Error('No file path provided');
+    url = resolved;
+  }
 
   // Open immediately to preserve user gesture ("flash") and avoid popup blocking
   const win = window.open('', '_blank');
