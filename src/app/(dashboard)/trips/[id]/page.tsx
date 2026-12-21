@@ -1073,6 +1073,7 @@ export default function TripDetailPage() {
                                         const p = typeof r === 'string' ? r : r?.url || r?.path || r?.file_path;
                                         const label = typeof r === 'string' ? `Receipt ${idx + 1}` : r?.name || r?.original_name || `Receipt ${idx + 1}`;
                                         const openPath = r?.id ? `/expenses/${exp.id}/attachments/${r.id}` : (p || `/expenses/${exp.id}/receipt`);
+                                        const canPreview = !!r?.download_url;
                                         return (
                                           <Button
                                             key={idx}
@@ -1080,7 +1081,27 @@ export default function TripDetailPage() {
                                             size="sm"
                                             variant="outline"
                                             className="h-7 px-2 text-[11px] gap-1"
-                                            onClick={() => openProtectedFile(openPath).catch((e) => toast.error(e?.message || 'Unable to open document'))}
+                                            onClick={() => {
+                                              if (canPreview) {
+                                                setPreviewTitle(`Expense #${exp.id} - ${label}`);
+                                                setPreviewFile({
+                                                  id: r.id ?? idx,
+                                                  trip_document_id: 0,
+                                                  original_name: label,
+                                                  mime_type: r.mime_type || 'application/pdf',
+                                                  size_bytes: r.file_size || r.size_bytes || 0,
+                                                  page_count: r.page_count ?? undefined,
+                                                  page_order: idx + 1,
+                                                  is_current: true,
+                                                  is_image: !!r.mime_type?.startsWith('image/'),
+                                                  is_pdf: r.mime_type === 'application/pdf' || !r.mime_type?.startsWith('image/'),
+                                                  download_url: r.download_url,
+                                                  page_urls: r.page_urls || [],
+                                                } as any);
+                                              } else {
+                                                openProtectedFile(openPath).catch((e) => toast.error(e?.message || 'Unable to open document'));
+                                              }
+                                            }}
                                           >
                                             <FileText className="h-3 w-3" />
                                             {label}
@@ -1216,11 +1237,12 @@ export default function TripDetailPage() {
                                       <div className="text-[11px] space-y-1">
                                         <span className="font-medium text-foreground/80">Receipts / Documents:</span>
                                         <div className="flex flex-wrap gap-1.5 mt-1">
-                                          {receipts?.length ? (
+                                            {receipts?.length ? (
                                             receipts.map((r: any, idx: number) => {
                                               const p = typeof r === 'string' ? r : r?.url || r?.path || r?.file_path;
                                               const label = typeof r === 'string' ? `Receipt ${idx + 1}` : r?.name || r?.original_name || `Receipt ${idx + 1}`;
                                               const openPath = r?.id ? `/expenses/${exp.id}/attachments/${r.id}` : (p || `/expenses/${exp.id}/receipt`);
+                                              const canPreview = !!r?.download_url;
                                               return (
                                                 <Button
                                                   key={idx}
@@ -1228,7 +1250,27 @@ export default function TripDetailPage() {
                                                   size="sm"
                                                   variant="outline"
                                                   className="h-7 px-2 text-[11px] gap-1"
-                                                  onClick={() => openProtectedFile(openPath).catch((e) => toast.error(e?.message || 'Unable to open document'))}
+                                                  onClick={() => {
+                                                    if (canPreview) {
+                                                      setPreviewTitle(`Expense #${exp.id} - ${label}`);
+                                                      setPreviewFile({
+                                                        id: r.id ?? idx,
+                                                        trip_document_id: 0,
+                                                        original_name: label,
+                                                        mime_type: r.mime_type || 'application/pdf',
+                                                        size_bytes: r.file_size || r.size_bytes || 0,
+                                                        page_count: r.page_count ?? undefined,
+                                                        page_order: idx + 1,
+                                                        is_current: true,
+                                                        is_image: !!r.mime_type?.startsWith('image/'),
+                                                        is_pdf: r.mime_type === 'application/pdf' || !r.mime_type?.startsWith('image/'),
+                                                        download_url: r.download_url,
+                                                        page_urls: r.page_urls || [],
+                                                      } as any);
+                                                    } else {
+                                                      openProtectedFile(openPath).catch((e) => toast.error(e?.message || 'Unable to open document'));
+                                                    }
+                                                  }}
                                                 >
                                                   <FileText className="h-3 w-3" />
                                                   {label}

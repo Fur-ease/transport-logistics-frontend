@@ -28,12 +28,14 @@ interface DocumentPreviewDialogProps {
   file: TripDocumentFile | null;
   documentTitle?: string;
   onClose: () => void;
+  initialMode?: 'pages' | 'pdf';
 }
 
 export function DocumentPreviewDialog({
   file,
   documentTitle,
   onClose,
+  initialMode,
 }: DocumentPreviewDialogProps) {
   const pageUrls = file?.page_urls ?? [];
   const hasPageImages = pageUrls.length > 0;
@@ -54,9 +56,15 @@ export function DocumentPreviewDialog({
       setZoom(100);
       return;
     }
-    setViewMode(hasPageImages && !isImage ? 'pages' : 'pdf');
+    if (initialMode === 'pdf') {
+      setViewMode('pdf');
+    } else if (initialMode === 'pages' && hasPageImages && !isImage) {
+      setViewMode('pages');
+    } else {
+      setViewMode(hasPageImages && !isImage ? 'pages' : 'pdf');
+    }
     setZoom(100);
-  }, [file, hasPageImages, isImage]);
+  }, [file, hasPageImages, isImage, initialMode]);
 
   useEffect(() => {
     if (!file) return;
