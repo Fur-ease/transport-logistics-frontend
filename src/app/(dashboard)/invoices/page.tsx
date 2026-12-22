@@ -200,14 +200,14 @@ export default function InvoicesPage() {
     try {
       setIsExporting(true);
       const dateStr = new Date().toISOString().slice(0, 10);
-      await downloadProtectedApiFile('/invoices/export', `invoices-${dateStr}.csv`, {
+      await downloadProtectedApiFile('/invoices/export', `invoices-${dateStr}.xlsx`, {
         status: statusFilter,
         search: search || undefined,
         customer_id: customerFilter || undefined,
         from: fromDate || undefined,
         to: toDate || undefined,
       });
-      toast.success('Invoices exported to Excel (CSV)');
+      toast.success('Invoices exported to Excel (.xlsx)');
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : 'Failed to export invoices');
     } finally {
