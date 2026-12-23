@@ -131,6 +131,7 @@ export interface Driver {
   user_id?: number | null;
   name: string;
   phone: string;
+  id_number?: string | null;
   licence_no: string;
   licence_expiry: string;
   status: DriverStatus;

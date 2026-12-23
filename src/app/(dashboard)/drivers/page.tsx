@@ -45,12 +45,18 @@ import { Driver } from '@/types';
 const driverSchema = z.object({
   name: z.string().min(3, 'Driver full name is required'),
   phone: z.string().min(10, 'Valid phone number required (e.g. +2547...)'),
+  id_number: z.string().trim().min(4, 'National ID / Passport number is required').max(50),
   licence_no: z.string().min(5, 'Valid driver licence number required'),
   licence_expiry: z.string().min(1, 'Licence expiry date required'),
   status: z.enum(['active', 'on_trip', 'on_leave', 'inactive']),
 });
 
+const editDriverSchema = driverSchema.extend({
+  id_number: z.string().trim().max(50).optional().or(z.literal('')),
+});
+
 type DriverFormData = z.infer<typeof driverSchema>;
+type EditDriverFormData = z.infer<typeof editDriverSchema>;
 
 export default function DriversPage() {
   const queryClient = useQueryClient();
@@ -88,8 +94,8 @@ export default function DriversPage() {
     defaultValues: { status: 'active' },
   });
 
-  const editForm = useForm<DriverFormData>({
-    resolver: zodResolver(driverSchema),
+  const editForm = useForm<EditDriverFormData>({
+    resolver: zodResolver(editDriverSchema),
   });
 
   const createMutation = useMutation({
@@ -98,7 +104,7 @@ export default function DriversPage() {
       await syncFinancialState(queryClient);
       toast.success('Driver registered successfully');
       setSheetOpen(false);
-      reset({ name: '', phone: '', licence_no: '', licence_expiry: '', status: 'active' });
+      reset({ name: '', phone: '', id_number: '', licence_no: '', licence_expiry: '', status: 'active' });
     },
     onError: (err: Error) => {
       toast.error(err.message || 'Failed to register driver');
@@ -106,7 +112,7 @@ export default function DriversPage() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, payload }: { id: number; payload: DriverFormData }) =>
+    mutationFn: ({ id, payload }: { id: number; payload: EditDriverFormData }) =>
       api.put(`/drivers/${id}`, { ...payload, version: editingDriver?.version }),
     onSuccess: async () => {
       await syncFinancialState(queryClient);
@@ -136,6 +142,7 @@ export default function DriversPage() {
     editForm.reset({
       name: driver.name || '',
       phone: driver.phone || '',
+      id_number: driver.id_number || '',
       licence_no: driver.licence_no || '',
       licence_expiry: driver.licence_expiry ? String(driver.licence_expiry).slice(0, 10) : '',
       status: driver.status as DriverFormData['status'],
@@ -257,6 +264,10 @@ export default function DriversPage() {
                       <span className="font-mono text-foreground text-xs">{driver.phone}</span>
                     </div>
                     <div>
+                      <span className="text-[10px] uppercase font-semibold text-muted-foreground block">ID Number</span>
+                      <span className="font-mono text-foreground text-xs">{driver.id_number || '—'}</span>
+                    </div>
+                    <div className="col-span-2">
                       <span className="text-[10px] uppercase font-semibold text-muted-foreground block">Licence #</span>
                       <span className="font-mono text-foreground text-xs">{driver.licence_no}</span>
                     </div>
@@ -309,6 +320,7 @@ export default function DriversPage() {
                 <tr>
                   <th className="py-3 px-4 text-left font-medium">Driver Name</th>
                   <th className="py-3 px-4 text-left font-medium">Phone & Contact</th>
+                  <th className="py-3 px-4 text-left font-medium">ID Number</th>
                   <th className="py-3 px-4 text-left font-medium">Licence No</th>
                   <th className="py-3 px-4 text-left font-medium">Licence Expiry</th>
                   <th className="py-3 px-4 text-center font-semibold text-primary">Trips Made</th>
@@ -335,6 +347,9 @@ export default function DriversPage() {
                       </td>
                       <td className="py-3.5 px-4 font-mono text-xs text-foreground">
                         {driver.phone}
+                      </td>
+                      <td className="py-3.5 px-4 font-mono text-xs text-foreground">
+                        {driver.id_number || '—'}
                       </td>
                       <td className="py-3.5 px-4 font-mono text-xs text-foreground">
                         {driver.licence_no}
@@ -402,10 +417,17 @@ export default function DriversPage() {
               <Input placeholder="e.g. Peter Ochieng" {...register('name')} />
               {errors.name && <p className="text-[11px] text-destructive mt-1">{errors.name.message}</p>}
             </div>
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">Phone Number</label>
-              <Input placeholder="+2547..." {...register('phone')} />
-              {errors.phone && <p className="text-[11px] text-destructive mt-1">{errors.phone.message}</p>}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold text-foreground block mb-1">Phone Number</label>
+                <Input placeholder="+2547..." {...register('phone')} />
+                {errors.phone && <p className="text-[11px] text-destructive mt-1">{errors.phone.message}</p>}
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-foreground block mb-1">National ID Number</label>
+                <Input placeholder="e.g. 28451234" {...register('id_number')} className="font-mono uppercase" />
+                {errors.id_number && <p className="text-[11px] text-destructive mt-1">{errors.id_number.message}</p>}
+              </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -449,10 +471,17 @@ export default function DriversPage() {
               <Input {...editForm.register('name')} />
               {editForm.formState.errors.name && <p className="text-[11px] text-destructive mt-1">{editForm.formState.errors.name.message}</p>}
             </div>
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">Phone Number</label>
-              <Input {...editForm.register('phone')} />
-              {editForm.formState.errors.phone && <p className="text-[11px] text-destructive mt-1">{editForm.formState.errors.phone.message}</p>}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold text-foreground block mb-1">Phone Number</label>
+                <Input {...editForm.register('phone')} />
+                {editForm.formState.errors.phone && <p className="text-[11px] text-destructive mt-1">{editForm.formState.errors.phone.message}</p>}
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-foreground block mb-1">National ID Number</label>
+                <Input placeholder="e.g. 28451234" {...editForm.register('id_number')} className="font-mono uppercase" />
+                {editForm.formState.errors.id_number && <p className="text-[11px] text-destructive mt-1">{editForm.formState.errors.id_number.message}</p>}
+              </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
