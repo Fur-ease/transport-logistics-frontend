@@ -58,6 +58,7 @@ export default function TripProfitSheetPage() {
   const toParam = searchParams.get('to') || '';
   const allTrucksParam = searchParams.get('all_trucks') === '1';
   const allTimeParam = searchParams.get('all_time') === '1';
+  const isAllTime = allTimeParam || (!monthParam && (!fromParam || !toParam));
   const truckIdsRaw = searchParams.get('truck_ids') || '';
   const truckIdsParam = useMemo(() => truckIdsRaw.split(',').filter(Boolean), [truckIdsRaw]);
   const driverIdParam = searchParams.get('driver_id') || '';
@@ -123,18 +124,13 @@ export default function TripProfitSheetPage() {
   // Build query string for API
   const apiQueryString = useMemo(() => {
     const q = new URLSearchParams();
-    if (allTimeParam) {
+    if (isAllTime) {
       q.set('all_time', '1');
     } else if (fromParam && toParam) {
       q.set('from', fromParam);
       q.set('to', toParam);
     } else if (monthParam) {
       q.set('month', monthParam);
-    } else {
-      // Default to current month if nothing selected and not all_time
-      const now = new Date();
-      const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-      q.set('month', currentMonth);
     }
 
     if (allTrucksParam) {
@@ -152,6 +148,7 @@ export default function TripProfitSheetPage() {
     return q.toString();
   }, [
     allTimeParam,
+    isAllTime,
     fromParam,
     toParam,
     monthParam,
@@ -221,10 +218,9 @@ export default function TripProfitSheetPage() {
       else if (truckIdsParam.length > 0) parts.push(`${truckIdsParam.length} truck(s) selected`);
       else parts.push('All trucks');
 
-      if (allTimeParam) parts.push('All time');
+      if (isAllTime) parts.push('All time');
       else if (monthParam) parts.push(`Month: ${monthParam}`);
       else if (fromParam && toParam) parts.push(`${fromParam} to ${toParam}`);
-      else parts.push('Current month');
 
       desc = `Filtered: ${parts.join(', ')} (${count} matching trips)`;
     }
@@ -322,12 +318,12 @@ export default function TripProfitSheetPage() {
                 All Trucks
               </Button>
               <Button
-                variant={allTimeParam ? 'default' : 'outline'}
+                variant={isAllTime ? 'default' : 'outline'}
                 size="sm"
                 className="h-7 text-xs px-2.5"
                 onClick={() =>
                   updateFilters({
-                    all_time: allTimeParam ? null : '1',
+                    all_time: '1',
                     month: null,
                     from: null,
                     to: null,
@@ -378,7 +374,6 @@ export default function TripProfitSheetPage() {
               <label className="text-[11px] font-medium text-muted-foreground block mb-1">Month Period</label>
               <input
                 type="month"
-                disabled={allTimeParam}
                 value={monthParam}
                 onChange={(e) =>
                   updateFilters({
@@ -388,7 +383,7 @@ export default function TripProfitSheetPage() {
                     all_time: null,
                   })
                 }
-                className="w-full text-xs h-8 rounded-md border border-input bg-card px-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
+                className="w-full text-xs h-8 rounded-md border border-input bg-card px-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
               />
             </div>
 
