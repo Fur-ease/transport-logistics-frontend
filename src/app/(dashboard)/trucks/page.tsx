@@ -24,6 +24,7 @@ import {
   ChevronRight,
   MoreHorizontal,
   SlidersHorizontal,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -52,7 +53,7 @@ import {
   SheetFooter,
 } from '@/components/ui/Sheet';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { api } from '@/lib/api';
+import { api, downloadProtectedApiFile } from '@/lib/api';
 import { formatKm } from '@/lib/formatters';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { Truck } from '@/types';
@@ -137,7 +138,27 @@ export default function TrucksPage() {
   const [coupleTruck, setCoupleTruck] = useState<Truck | null>(null);
   const [uncoupleTruck, setUncoupleTruck] = useState<Truck | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [originalInsurance, setOriginalInsurance] = useState<{ expiry: string; number: string }>({ expiry: '', number: '' });
+
+  const handleExportExcel = async () => {
+    try {
+      setIsExporting(true);
+      const dateStr = new Date().toISOString().slice(0, 10);
+      await downloadProtectedApiFile('/trucks/export', `trucks-${dateStr}.xlsx`, {
+        status: statusFilter !== 'all' ? statusFilter : undefined,
+        type: typeFilter !== 'all' ? typeFilter : undefined,
+        coupled: couplingFilter !== 'all' ? couplingFilter : undefined,
+        insurance_alert: insuranceFilter !== 'all' ? insuranceFilter : undefined,
+        search: search.trim() || undefined,
+      });
+      toast.success('Trucks exported to Excel (.xlsx)');
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : 'Failed to export trucks');
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   React.useEffect(() => {
     const timer = setTimeout(() => {
@@ -414,6 +435,16 @@ export default function TrucksPage() {
                   <LayoutGrid className="h-4 w-4" />
                 </button>
               </div>
+
+              <Button
+                size="sm"
+                onClick={handleExportExcel}
+                disabled={isExporting}
+                className="h-8 px-3 text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm border-0"
+              >
+                <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
+                <span>{isExporting ? 'Exporting...' : 'Export Excel'}</span>
+              </Button>
 
               <Button onClick={openCreate} size="sm">
                 <Plus className="mr-1.5 h-4 w-4" />
