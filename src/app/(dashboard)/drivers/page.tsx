@@ -39,7 +39,7 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/Dialog';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { api } from '@/lib/api';
-import { formatDate } from '@/lib/formatters';
+import { formatDate, formatKm } from '@/lib/formatters';
 import { Driver } from '@/types';
 
 const driverSchema = z.object({
@@ -285,9 +285,14 @@ export default function DriversPage() {
                         </span>
                       )}
                     </div>
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-primary/10 text-primary border border-primary/20 tabular-nums">
-                      {driver.completed_trips ?? 0} trips
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-primary/10 text-primary border border-primary/20 tabular-nums">
+                        {driver.completed_trips ?? 0} trips
+                      </span>
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-secondary text-foreground border border-border tabular-nums">
+                        {formatKm(driver.total_mileage_km ?? 0)}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="flex items-center justify-end gap-1.5 pt-1.5 border-t border-border/40">
@@ -324,6 +329,7 @@ export default function DriversPage() {
                   <th className="py-3 px-4 text-left font-medium">Licence No</th>
                   <th className="py-3 px-4 text-left font-medium">Licence Expiry</th>
                   <th className="py-3 px-4 text-center font-semibold text-primary">Trips Made</th>
+                  <th className="py-3 px-4 text-right font-semibold text-foreground">Total Mileage</th>
                   <th className="py-3 px-4 text-center font-medium">Status</th>
                   <th className="py-3 px-4 text-right font-medium">Action</th>
                 </tr>
@@ -371,6 +377,9 @@ export default function DriversPage() {
                         <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-primary/10 text-primary border border-primary/20 tabular-nums">
                           {driver.completed_trips ?? 0} completed
                         </span>
+                      </td>
+                      <td className="py-3.5 px-4 text-right font-mono text-xs font-semibold text-foreground tabular-nums">
+                        {formatKm(driver.total_mileage_km ?? 0)}
                       </td>
                       <td className="py-3.5 px-4 text-center">
                         <StatusBadge status={driver.status} />

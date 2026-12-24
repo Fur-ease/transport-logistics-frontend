@@ -22,7 +22,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Skeleton } from '@/components/ui/Skeleton';
 import { api } from '@/lib/api';
 import { syncFinancialState } from '@/lib/liveSync';
-import { formatDate } from '@/lib/formatters';
+import { formatDate, formatKm } from '@/lib/formatters';
 import { Driver } from '@/types';
 
 const driverSchema = z.object({
@@ -118,10 +118,10 @@ export default function DriverDetailPage() {
       />
 
       {/* Summary Profile Header */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card className="p-4">
+      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <Card className="p-3.5 sm:p-4 col-span-2 sm:col-span-1">
           <p className="text-xs uppercase font-medium text-muted-foreground">Driving Licence (NTSA)</p>
-          <div className="flex items-center gap-2 mt-2">
+          <div className="flex flex-wrap items-center gap-2 mt-2">
             <span className="font-mono text-base font-bold text-foreground">{driver.licence_no}</span>
             {licenceExpired ? (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-destructive/10 text-destructive border border-destructive/30">
@@ -140,19 +140,30 @@ export default function DriverDetailPage() {
               </span>
             )}
           </div>
+          {driver.id_number && (
+            <p className="text-xs text-muted-foreground mt-1.5 font-mono">ID: {driver.id_number}</p>
+          )}
         </Card>
 
-        <Card className="p-4">
+        <Card className="p-3.5 sm:p-4">
+          <p className="text-xs uppercase font-medium text-muted-foreground">Total Mileage</p>
+          <p className="text-xl sm:text-2xl font-bold text-foreground mt-1 tabular-nums">
+            {formatKm(driver.total_mileage_km ?? 0)}
+          </p>
+          <p className="text-xs text-muted-foreground mt-0.5">Total distance driven</p>
+        </Card>
+
+        <Card className="p-3.5 sm:p-4">
           <p className="text-xs uppercase font-medium text-muted-foreground">Trips Logged</p>
-          <p className="text-2xl font-bold text-primary mt-1 tabular-nums">
+          <p className="text-xl sm:text-2xl font-bold text-primary mt-1 tabular-nums">
             {driver.trips?.length ?? 0}
           </p>
           <p className="text-xs text-muted-foreground mt-0.5">Assigned dispatches</p>
         </Card>
 
-        <Card className="p-4">
+        <Card className="p-3.5 sm:p-4 col-span-2 sm:col-span-1">
           <p className="text-xs uppercase font-medium text-muted-foreground">Advances Accounted</p>
-          <p className="text-2xl font-bold text-foreground mt-1 tabular-nums">
+          <p className="text-xl sm:text-2xl font-bold text-foreground mt-1 tabular-nums">
             {driver.advances?.length ?? 0}
           </p>
           <p className="text-xs text-muted-foreground mt-0.5">Recorded cash settlements</p>

@@ -111,6 +111,7 @@ export interface Truck {
   version?: number;
   total_trips?: number;
   completed_trips?: number;
+  total_mileage_km?: number;
   trips_count?: number;
   insurance_expiry?: string | null;
   insurance_alert?: 'expired' | 'expiring' | 'ok' | 'none';
@@ -138,6 +139,7 @@ export interface Driver {
   version?: number;
   total_trips?: number;
   completed_trips?: number;
+  total_mileage_km?: number;
   user?: User;
   trips?: Trip[];
   advances?: DriverAdvance[];
