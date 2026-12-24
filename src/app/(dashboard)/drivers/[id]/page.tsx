@@ -28,6 +28,7 @@ import { Driver } from '@/types';
 const driverSchema = z.object({
   name: z.string().min(3, 'Driver full name is required'),
   phone: z.string().min(10, 'Valid phone number required'),
+  id_number: z.string().trim().max(50).optional().or(z.literal('')),
   licence_no: z.string().min(5, 'Valid driver licence number required'),
   licence_expiry: z.string().min(1, 'Licence expiry date required'),
   status: z.enum(['active', 'on_trip', 'on_leave', 'inactive']),
@@ -76,6 +77,7 @@ export default function DriverDetailPage() {
     editForm.reset({
       name: driver.name || '',
       phone: driver.phone || '',
+      id_number: driver.id_number || '',
       licence_no: driver.licence_no || '',
       licence_expiry: driver.licence_expiry ? String(driver.licence_expiry).slice(0, 10) : '',
       status: driver.status as DriverFormData['status'],
@@ -420,10 +422,17 @@ export default function DriverDetailPage() {
               <Input {...editForm.register('name')} />
               {editForm.formState.errors.name && <p className="text-[11px] text-destructive mt-1">{editForm.formState.errors.name.message}</p>}
             </div>
-            <div>
-              <label className="text-xs font-semibold block mb-1">Phone</label>
-              <Input {...editForm.register('phone')} />
-              {editForm.formState.errors.phone && <p className="text-[11px] text-destructive mt-1">{editForm.formState.errors.phone.message}</p>}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold block mb-1">Phone</label>
+                <Input {...editForm.register('phone')} />
+                {editForm.formState.errors.phone && <p className="text-[11px] text-destructive mt-1">{editForm.formState.errors.phone.message}</p>}
+              </div>
+              <div>
+                <label className="text-xs font-semibold block mb-1">National ID Number</label>
+                <Input placeholder="e.g. 28451234" {...editForm.register('id_number')} className="font-mono uppercase" />
+                {editForm.formState.errors.id_number && <p className="text-[11px] text-destructive mt-1">{editForm.formState.errors.id_number.message}</p>}
+              </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
