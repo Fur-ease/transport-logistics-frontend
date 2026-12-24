@@ -20,6 +20,7 @@ import {
   Pencil,
   Trash2,
   Eye,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -38,7 +39,7 @@ import {
 } from '@/components/ui/Sheet';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/Dialog';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { api } from '@/lib/api';
+import { api, downloadProtectedApiFile } from '@/lib/api';
 import { formatDate, formatKm } from '@/lib/formatters';
 import { Driver } from '@/types';
 
@@ -68,6 +69,24 @@ export default function DriversPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Driver | null>(null);
   const [editingDriver, setEditingDriver] = useState<Driver | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
+
+  const handleExportExcel = async () => {
+    try {
+      setIsExporting(true);
+      const dateStr = new Date().toISOString().slice(0, 10);
+      await downloadProtectedApiFile('/drivers/export', `drivers-${dateStr}.xlsx`, {
+        status: statusFilter !== 'all' ? statusFilter : undefined,
+        license_alert: licenseFilter !== 'all' ? licenseFilter : undefined,
+        search: search.trim() || undefined,
+      });
+      toast.success('Drivers exported to Excel (.xlsx)');
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : 'Failed to export drivers');
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   const { data, isLoading } = useQuery<{ data: Driver[]; meta?: any; current_page?: number; last_page?: number; total?: number }>({
     queryKey: ['drivers', statusFilter, licenseFilter, search, page],
@@ -163,10 +182,21 @@ export default function DriversPage() {
         title="Drivers Roster"
         description="Driver assignments, valid commercial driving licences (NTSA), trip history and advance settlement."
         actions={
-          <Button onClick={() => setSheetOpen(true)} size="sm">
-            <Plus className="mr-1.5 h-4 w-4" />
-            <span>Add Driver</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              onClick={handleExportExcel}
+              disabled={isExporting}
+              className="h-8 px-3 text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm border-0"
+            >
+              <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
+              <span>{isExporting ? 'Exporting...' : 'Export Excel'}</span>
+            </Button>
+            <Button onClick={() => setSheetOpen(true)} size="sm">
+              <Plus className="mr-1.5 h-4 w-4" />
+              <span>Add Driver</span>
+            </Button>
+          </div>
         }
       />
 
