@@ -190,40 +190,50 @@ export default function DriverDetailPage() {
                 {driver.trips?.length === 0 ? (
                   <div className="p-6 text-center text-xs text-muted-foreground">No trips assigned yet.</div>
                 ) : (
-                  driver.trips?.map((trip) => (
-                    <div key={trip.id} className="p-3.5 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <Link href={`/trips/${trip.id}`} className="font-mono font-bold text-primary text-sm hover:underline">
-                          {trip.reference}
-                        </Link>
-                        <StatusBadge status={trip.status} />
-                      </div>
-                      <div className="text-xs">
-                        <p className="font-semibold text-foreground">{trip.origin} → {trip.destination}</p>
-                        <p className="text-[11px] text-muted-foreground">{formatDate(trip.start_date)}</p>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 text-xs pt-1 border-t border-border/50">
-                        <div className="text-muted-foreground">
-                          Truck: <span className="font-mono font-semibold text-foreground">{trip.truck?.reg_number || '—'}</span>
+                  driver.trips?.map((trip) => {
+                    const tripMileage =
+                      trip.total_distance_km ??
+                      (trip.end_odometer != null && trip.start_odometer != null && trip.end_odometer >= trip.start_odometer
+                        ? trip.end_odometer - trip.start_odometer
+                        : 0);
+                    return (
+                      <div key={trip.id} className="p-3.5 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <Link href={`/trips/${trip.id}`} className="font-mono font-bold text-primary text-sm hover:underline">
+                            {trip.reference}
+                          </Link>
+                          <StatusBadge status={trip.status} />
                         </div>
-                        <div className="text-right">
-                          <MoneyText amount={trip.agreed_rate} size="sm" />
+                        <div className="text-xs">
+                          <p className="font-semibold text-foreground">{trip.origin} → {trip.destination}</p>
+                          <p className="text-[11px] text-muted-foreground">{formatDate(trip.start_date)}</p>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-xs pt-1 border-t border-border/50">
+                          <div className="text-muted-foreground space-x-2">
+                            <span>Truck: <span className="font-mono font-semibold text-foreground">{trip.truck?.reg_number || '—'}</span></span>
+                            <span>•</span>
+                            <span>Mileage: <span className="font-mono font-semibold text-foreground tabular-nums">{tripMileage > 0 ? formatKm(tripMileage) : '—'}</span></span>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <MoneyText amount={trip.agreed_rate} size="sm" />
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
 
               {/* Desktop View: Table */}
               <div className="hidden sm:block overflow-x-auto">
-                <table className="w-full text-sm min-w-[650px]">
+                <table className="w-full text-sm min-w-[740px]">
                   <thead className="bg-secondary/60 text-muted-foreground text-xs uppercase border-y border-border">
                     <tr>
                       <th className="py-3 px-4 text-left font-medium">Trip Ref</th>
                       <th className="py-3 px-4 text-left font-medium">Route</th>
                       <th className="py-3 px-4 text-left font-medium">Truck</th>
                       <th className="py-3 px-4 text-left font-medium">Customer</th>
+                      <th className="py-3 px-4 text-right font-medium">Mileage</th>
                       <th className="py-3 px-4 text-right font-medium">Rate (Revenue)</th>
                       <th className="py-3 px-4 text-center font-medium">Status</th>
                     </tr>
@@ -231,34 +241,44 @@ export default function DriverDetailPage() {
                   <tbody className="divide-y divide-border">
                     {driver.trips?.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="p-6 text-center text-xs text-muted-foreground">
+                        <td colSpan={7} className="p-6 text-center text-xs text-muted-foreground">
                           No trips assigned yet.
                         </td>
                       </tr>
                     ) : (
-                      driver.trips?.map((trip) => (
-                        <tr key={trip.id} className="hover:bg-muted/40 transition-colors">
-                          <td className="py-3 px-4 font-mono font-bold text-primary">
-                            <Link href={`/trips/${trip.id}`} className="hover:underline">
-                              {trip.reference}
-                            </Link>
-                          </td>
-                          <td className="py-3 px-4">
-                            <p className="font-semibold text-foreground">{trip.origin} → {trip.destination}</p>
-                            <p className="text-xs text-muted-foreground">{formatDate(trip.start_date)}</p>
-                          </td>
-                          <td className="py-3 px-4 font-mono text-xs font-semibold text-foreground">
-                            {trip.truck?.reg_number}
-                          </td>
-                          <td className="py-3 px-4 text-foreground">{trip.customer?.name}</td>
-                          <td className="py-3 px-4 text-right">
-                            <MoneyText amount={trip.agreed_rate} size="base" />
-                          </td>
-                          <td className="py-3 px-4 text-center">
-                            <StatusBadge status={trip.status} />
-                          </td>
-                        </tr>
-                      ))
+                      driver.trips?.map((trip) => {
+                        const tripMileage =
+                          trip.total_distance_km ??
+                          (trip.end_odometer != null && trip.start_odometer != null && trip.end_odometer >= trip.start_odometer
+                            ? trip.end_odometer - trip.start_odometer
+                            : 0);
+                        return (
+                          <tr key={trip.id} className="hover:bg-muted/40 transition-colors">
+                            <td className="py-3 px-4 font-mono font-bold text-primary">
+                              <Link href={`/trips/${trip.id}`} className="hover:underline">
+                                {trip.reference}
+                              </Link>
+                            </td>
+                            <td className="py-3 px-4">
+                              <p className="font-semibold text-foreground">{trip.origin} → {trip.destination}</p>
+                              <p className="text-xs text-muted-foreground">{formatDate(trip.start_date)}</p>
+                            </td>
+                            <td className="py-3 px-4 font-mono text-xs font-semibold text-foreground">
+                              {trip.truck?.reg_number}
+                            </td>
+                            <td className="py-3 px-4 text-foreground">{trip.customer?.name}</td>
+                            <td className="py-3 px-4 text-right font-mono text-xs font-semibold text-foreground tabular-nums">
+                              {tripMileage > 0 ? formatKm(tripMileage) : '—'}
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              <MoneyText amount={trip.agreed_rate} size="base" />
+                            </td>
+                            <td className="py-3 px-4 text-center">
+                              <StatusBadge status={trip.status} />
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
