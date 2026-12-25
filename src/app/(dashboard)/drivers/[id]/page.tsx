@@ -8,7 +8,18 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { toast } from 'sonner';
-import { FileCheck, AlertTriangle, Pencil, Trash2, FileSpreadsheet } from 'lucide-react';
+import {
+  FileCheck,
+  AlertTriangle,
+  Pencil,
+  Trash2,
+  FileSpreadsheet,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+} from 'lucide-react';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { MoneyText } from '@/components/shared/MoneyText';
@@ -46,6 +57,20 @@ export default function DriverDetailPage() {
   const [exportYear, setExportYear] = useState('all');
   const [isExporting, setIsExporting] = useState(false);
 
+  // Trips tab filters & pagination
+  const [tripSearch, setTripSearch] = useState('');
+  const [tripStatusFilter, setTripStatusFilter] = useState('all');
+  const [tripMonthFilter, setTripMonthFilter] = useState('all');
+  const [tripYearFilter, setTripYearFilter] = useState('all');
+  const [tripPage, setTripPage] = useState(1);
+  const [tripPerPage, setTripPerPage] = useState(10);
+
+  // Advances tab filters & pagination
+  const [advSearch, setAdvSearch] = useState('');
+  const [advStatusFilter, setAdvStatusFilter] = useState('all');
+  const [advPage, setAdvPage] = useState(1);
+  const [advPerPage, setAdvPerPage] = useState(10);
+
   const { data, isLoading } = useQuery<{ data: Driver }>({
     queryKey: ['driver', driverId],
     queryFn: () => api.get<{ data: Driver }>(`/drivers/${driverId}`),
@@ -80,6 +105,106 @@ export default function DriverDetailPage() {
     { value: '11', label: 'November' },
     { value: '12', label: 'December' },
   ];
+
+  const getTripMileage = (trip: NonNullable<Driver['trips']>[number]) =>
+    trip.total_distance_km ??
+    (trip.end_odometer != null && trip.start_odometer != null && trip.end_odometer >= trip.start_odometer
+      ? trip.end_odometer - trip.start_odometer
+      : 0);
+
+  const filteredTrips = useMemo(() => {
+    const q = tripSearch.trim().toLowerCase();
+    return (driver?.trips ?? []).filter((trip) => {
+      if (tripStatusFilter !== 'all' && trip.status !== tripStatusFilter) return false;
+      if (tripMonthFilter !== 'all' || tripYearFilter !== 'all') {
+        if (!trip.start_date) return false;
+        const d = new Date(trip.start_date);
+        if (tripMonthFilter !== 'all' && d.getMonth() + 1 !== Number(tripMonthFilter)) return false;
+        if (tripYearFilter !== 'all' && d.getFullYear() !== Number(tripYearFilter)) return false;
+      }
+      if (q) {
+        const hay = [
+          trip.reference,
+          trip.origin,
+          trip.destination,
+          trip.truck?.reg_number,
+          trip.customer?.name,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [driver?.trips, tripSearch, tripStatusFilter, tripMonthFilter, tripYearFilter]);
+
+  const tripLastPage = Math.max(1, Math.ceil(filteredTrips.length / tripPerPage));
+  const safeTripPage = Math.min(tripPage, tripLastPage);
+  const pagedTrips = useMemo(
+    () => filteredTrips.slice((safeTripPage - 1) * tripPerPage, safeTripPage * tripPerPage),
+    [filteredTrips, safeTripPage, tripPerPage]
+  );
+  const tripFrom = filteredTrips.length ? (safeTripPage - 1) * tripPerPage + 1 : 0;
+  const tripTo = filteredTrips.length ? Math.min(safeTripPage * tripPerPage, filteredTrips.length) : 0;
+  const filteredTripsMileage = useMemo(
+    () => filteredTrips.reduce((sum, t) => sum + getTripMileage(t), 0),
+    [filteredTrips]
+  );
+  const filteredTripsRevenue = useMemo(
+    () => filteredTrips.reduce((sum, t) => sum + Number(t.agreed_rate ?? 0), 0),
+    [filteredTrips]
+  );
+  const hasTripFilters = Boolean(tripSearch) || tripStatusFilter !== 'all' || tripMonthFilter !== 'all' || tripYearFilter !== 'all';
+
+  const filteredAdvances = useMemo(() => {
+    const q = advSearch.trim().toLowerCase();
+    return (driver?.advances ?? []).filter((adv) => {
+      if (advStatusFilter !== 'all' && adv.status !== advStatusFilter) return false;
+      if (q) {
+        const hay = `${adv.trip_reference ?? ''} ${adv.status ?? ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [driver?.advances, advSearch, advStatusFilter]);
+
+  const advLastPage = Math.max(1, Math.ceil(filteredAdvances.length / advPerPage));
+  const safeAdvPage = Math.min(advPage, advLastPage);
+  const pagedAdvances = useMemo(
+    () => filteredAdvances.slice((safeAdvPage - 1) * advPerPage, safeAdvPage * advPerPage),
+    [filteredAdvances, safeAdvPage, advPerPage]
+  );
+  const advFrom = filteredAdvances.length ? (safeAdvPage - 1) * advPerPage + 1 : 0;
+  const advTo = filteredAdvances.length ? Math.min(safeAdvPage * advPerPage, filteredAdvances.length) : 0;
+  const advTotals = useMemo(
+    () =>
+      filteredAdvances.reduce(
+        (acc, a) => ({
+          given: acc.given + Number(a.amount_given ?? 0),
+          accepted: acc.accepted + Number(a.expenses_accepted ?? 0),
+          returned: acc.returned + Number(a.amount_returned ?? 0),
+          balance: acc.balance + Number(a.balance_remaining ?? 0),
+        }),
+        { given: 0, accepted: 0, returned: 0, balance: 0 }
+      ),
+    [filteredAdvances]
+  );
+  const hasAdvFilters = Boolean(advSearch) || advStatusFilter !== 'all';
+
+  const buildPageNumbers = (current: number, total: number) => {
+    const pages: (number | '...')[] = [];
+    if (total <= 7) {
+      for (let i = 1; i <= total; i++) pages.push(i);
+    } else {
+      pages.push(1);
+      if (current > 3) pages.push('...');
+      for (let i = Math.max(2, current - 1); i <= Math.min(total - 1, current + 1); i++) pages.push(i);
+      if (current < total - 2) pages.push('...');
+      pages.push(total);
+    }
+    return pages;
+  };
 
   const updateMutation = useMutation({
     mutationFn: (payload: DriverFormData) => api.put(`/drivers/${driverId}`, { ...payload, version: driver?.version }),
@@ -281,21 +406,81 @@ export default function DriverDetailPage() {
         {/* Trips Made Tab */}
         <TabsContent value="trips" className="mt-4">
           <Card>
-            <CardHeader className="p-4 sm:p-6 pb-3">
-              <CardTitle className="text-base sm:text-lg">Completed &amp; Active Trips for {driver.name}</CardTitle>
+            <CardHeader className="p-4 sm:p-6 pb-3 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <CardTitle className="text-base sm:text-lg">Completed &amp; Active Trips for {driver.name}</CardTitle>
+                {hasTripFilters && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 text-xs self-start sm:self-auto"
+                    onClick={() => {
+                      setTripSearch('');
+                      setTripStatusFilter('all');
+                      setTripMonthFilter('all');
+                      setTripYearFilter('all');
+                      setTripPage(1);
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                )}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                  <Input
+                    placeholder="Search ref, route, truck, client..."
+                    value={tripSearch}
+                    onChange={(e) => { setTripSearch(e.target.value); setTripPage(1); }}
+                    className="pl-8 h-9 text-xs"
+                  />
+                </div>
+                <select
+                  value={tripStatusFilter}
+                  onChange={(e) => { setTripStatusFilter(e.target.value); setTripPage(1); }}
+                  className="h-9 px-2.5 rounded-lg border border-input bg-card text-xs text-foreground"
+                >
+                  <option value="all">All statuses</option>
+                  <option value="planned">Planned</option>
+                  <option value="in_transit">In Transit</option>
+                  <option value="delivered">Delivered</option>
+                  <option value="invoiced">Invoiced</option>
+                  <option value="paid">Paid</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+                <select
+                  value={tripMonthFilter}
+                  onChange={(e) => { setTripMonthFilter(e.target.value); setTripPage(1); }}
+                  className="h-9 px-2.5 rounded-lg border border-input bg-card text-xs text-foreground"
+                >
+                  <option value="all">All months</option>
+                  {monthOptions.map((m) => (
+                    <option key={m.value} value={m.value}>{m.label}</option>
+                  ))}
+                </select>
+                <select
+                  value={tripYearFilter}
+                  onChange={(e) => { setTripYearFilter(e.target.value); setTripPage(1); }}
+                  className="h-9 px-2.5 rounded-lg border border-input bg-card text-xs text-foreground"
+                >
+                  <option value="all">All years</option>
+                  {yearOptions.map((y) => (
+                    <option key={y} value={String(y)}>{y}</option>
+                  ))}
+                </select>
+              </div>
             </CardHeader>
             <CardContent className="p-0">
               {/* Mobile View: Cards */}
               <div className="sm:hidden divide-y divide-border">
-                {driver.trips?.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-muted-foreground">No trips assigned yet.</div>
+                {pagedTrips.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-muted-foreground">
+                    {hasTripFilters ? 'No trips match the selected filters.' : 'No trips assigned yet.'}
+                  </div>
                 ) : (
-                  driver.trips?.map((trip) => {
-                    const tripMileage =
-                      trip.total_distance_km ??
-                      (trip.end_odometer != null && trip.start_odometer != null && trip.end_odometer >= trip.start_odometer
-                        ? trip.end_odometer - trip.start_odometer
-                        : 0);
+                  pagedTrips.map((trip) => {
+                    const tripMileage = getTripMileage(trip);
                     return (
                       <div key={trip.id} className="p-3.5 space-y-2">
                         <div className="flex items-center justify-between gap-2">
@@ -322,6 +507,15 @@ export default function DriverDetailPage() {
                     );
                   })
                 )}
+                {filteredTrips.length > 0 && (
+                  <div className="p-3.5 bg-secondary/40 flex items-center justify-between text-xs font-semibold">
+                    <span>Total ({filteredTrips.length} trips)</span>
+                    <div className="flex items-center gap-3 font-mono tabular-nums">
+                      <span>{formatKm(filteredTripsMileage)}</span>
+                      <MoneyText amount={filteredTripsRevenue} size="sm" />
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Desktop View: Table */}
@@ -339,19 +533,15 @@ export default function DriverDetailPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {driver.trips?.length === 0 ? (
+                    {pagedTrips.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="p-6 text-center text-xs text-muted-foreground">
-                          No trips assigned yet.
+                          {hasTripFilters ? 'No trips match the selected filters.' : 'No trips assigned yet.'}
                         </td>
                       </tr>
                     ) : (
-                      driver.trips?.map((trip) => {
-                        const tripMileage =
-                          trip.total_distance_km ??
-                          (trip.end_odometer != null && trip.start_odometer != null && trip.end_odometer >= trip.start_odometer
-                            ? trip.end_odometer - trip.start_odometer
-                            : 0);
+                      pagedTrips.map((trip) => {
+                        const tripMileage = getTripMileage(trip);
                         return (
                           <tr key={trip.id} className="hover:bg-muted/40 transition-colors">
                             <td className="py-3 px-4 font-mono font-bold text-primary">
@@ -381,8 +571,73 @@ export default function DriverDetailPage() {
                       })
                     )}
                   </tbody>
+                  {filteredTrips.length > 0 && (
+                    <tfoot className="bg-secondary/50 border-t border-border font-semibold text-xs">
+                      <tr>
+                        <td colSpan={4} className="py-3 px-4 text-foreground">
+                          Totals ({filteredTrips.length} {filteredTrips.length === 1 ? 'trip' : 'trips'})
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono tabular-nums text-foreground">
+                          {formatKm(filteredTripsMileage)}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <MoneyText amount={filteredTripsRevenue} size="base" />
+                        </td>
+                        <td className="py-3 px-4" />
+                      </tr>
+                    </tfoot>
+                  )}
                 </table>
               </div>
+
+              {/* Trips Pagination Footer */}
+              {filteredTrips.length > 0 && (
+                <div className="flex flex-col lg:flex-row items-center justify-between gap-3 p-3.5 border-t border-border text-xs">
+                  <p className="text-muted-foreground text-center lg:text-left">
+                    Showing <span className="font-semibold text-foreground">{tripFrom}</span>–<span className="font-semibold text-foreground">{tripTo}</span> of{' '}
+                    <span className="font-semibold text-foreground">{filteredTrips.length}</span> trips
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <label className="text-muted-foreground">Rows</label>
+                    <select
+                      value={tripPerPage}
+                      onChange={(e) => { setTripPerPage(Number(e.target.value)); setTripPage(1); }}
+                      className="h-8 px-2 rounded-lg border border-input bg-card text-xs text-foreground"
+                    >
+                      {[10, 15, 25, 50].map((n) => (
+                        <option key={n} value={n}>{n}</option>
+                      ))}
+                    </select>
+                    <Button size="sm" variant="outline" className="h-8 px-2" disabled={safeTripPage <= 1} onClick={() => setTripPage(1)} title="First page">
+                      <ChevronsLeft className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button size="sm" variant="outline" className="h-8 px-2" disabled={safeTripPage <= 1} onClick={() => setTripPage((p) => Math.max(1, p - 1))} title="Previous page">
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                    </Button>
+                    {buildPageNumbers(safeTripPage, tripLastPage).map((p, idx) =>
+                      p === '...' ? (
+                        <span key={`tdots-${idx}`} className="px-1 text-muted-foreground">…</span>
+                      ) : (
+                        <Button
+                          key={p}
+                          size="sm"
+                          variant={p === safeTripPage ? 'default' : 'outline'}
+                          className="h-8 min-w-8 px-2 tabular-nums"
+                          onClick={() => setTripPage(p)}
+                        >
+                          {p}
+                        </Button>
+                      )
+                    )}
+                    <Button size="sm" variant="outline" className="h-8 px-2" disabled={safeTripPage >= tripLastPage} onClick={() => setTripPage((p) => Math.min(tripLastPage, p + 1))} title="Next page">
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button size="sm" variant="outline" className="h-8 px-2" disabled={safeTripPage >= tripLastPage} onClick={() => setTripPage(tripLastPage)} title="Last page">
+                      <ChevronsRight className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
@@ -390,21 +645,55 @@ export default function DriverDetailPage() {
         {/* Advances History Tab */}
         <TabsContent value="advances" className="mt-4">
           <Card>
-            <CardHeader className="p-4 sm:p-6 pb-3">
-              <CardTitle className="text-base sm:text-lg">Advance Settlement Trail</CardTitle>
-              <CardDescription className="text-xs sm:text-sm">
-                Audit history of allowances, accepted receipts, and cash returned
-              </CardDescription>
+            <CardHeader className="p-4 sm:p-6 pb-3 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="text-base sm:text-lg">Advance Settlement Trail</CardTitle>
+                  <CardDescription className="text-xs sm:text-sm">
+                    Audit history of allowances, accepted receipts, and cash returned
+                  </CardDescription>
+                </div>
+                {hasAdvFilters && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 text-xs self-start sm:self-auto"
+                    onClick={() => { setAdvSearch(''); setAdvStatusFilter('all'); setAdvPage(1); }}
+                  >
+                    Clear filters
+                  </Button>
+                )}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-w-lg">
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                  <Input
+                    placeholder="Search trip ref..."
+                    value={advSearch}
+                    onChange={(e) => { setAdvSearch(e.target.value); setAdvPage(1); }}
+                    className="pl-8 h-9 text-xs"
+                  />
+                </div>
+                <select
+                  value={advStatusFilter}
+                  onChange={(e) => { setAdvStatusFilter(e.target.value); setAdvPage(1); }}
+                  className="h-9 px-2.5 rounded-lg border border-input bg-card text-xs text-foreground"
+                >
+                  <option value="all">All statuses</option>
+                  <option value="open">Open</option>
+                  <option value="settled">Settled</option>
+                </select>
+              </div>
             </CardHeader>
             <CardContent className="p-0">
               {/* Mobile View: Cards */}
               <div className="sm:hidden divide-y divide-border">
-                {driver.advances?.length === 0 ? (
+                {pagedAdvances.length === 0 ? (
                   <div className="p-6 text-center text-xs text-muted-foreground">
-                    No cash advances recorded for this driver.
+                    {hasAdvFilters ? 'No advances match the selected filters.' : 'No cash advances recorded for this driver.'}
                   </div>
                 ) : (
-                  driver.advances?.map((adv) => (
+                  pagedAdvances.map((adv) => (
                     <div key={adv.id} className="p-3.5 space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-mono text-xs font-bold text-primary">
@@ -437,6 +726,12 @@ export default function DriverDetailPage() {
                     </div>
                   ))
                 )}
+                {filteredAdvances.length > 0 && (
+                  <div className="p-3.5 bg-secondary/40 flex items-center justify-between text-xs font-semibold">
+                    <span>Total Balance ({filteredAdvances.length})</span>
+                    <MoneyText amount={advTotals.balance} variant={advTotals.balance > 0 ? 'negative' : 'positive'} size="sm" />
+                  </div>
+                )}
               </div>
 
               {/* Desktop View: Table */}
@@ -453,14 +748,14 @@ export default function DriverDetailPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {driver.advances?.length === 0 ? (
+                    {pagedAdvances.length === 0 ? (
                       <tr>
                         <td colSpan={6} className="p-6 text-center text-xs text-muted-foreground">
-                          No cash advances recorded for this driver.
+                          {hasAdvFilters ? 'No advances match the selected filters.' : 'No cash advances recorded for this driver.'}
                         </td>
                       </tr>
                     ) : (
-                      driver.advances?.map((adv) => (
+                      pagedAdvances.map((adv) => (
                         <tr key={adv.id} className="hover:bg-muted/40 transition-colors">
                           <td className="py-3 px-4 font-mono text-xs font-bold text-primary">
                             {adv.trip_reference || 'Trip'}
@@ -488,8 +783,69 @@ export default function DriverDetailPage() {
                       ))
                     )}
                   </tbody>
+                  {filteredAdvances.length > 0 && (
+                    <tfoot className="bg-secondary/50 border-t border-border font-semibold text-xs">
+                      <tr>
+                        <td className="py-3 px-4 text-foreground">Totals ({filteredAdvances.length})</td>
+                        <td className="py-3 px-4 text-right"><MoneyText amount={advTotals.given} size="base" /></td>
+                        <td className="py-3 px-4 text-right"><MoneyText amount={advTotals.accepted} variant="positive" size="base" /></td>
+                        <td className="py-3 px-4 text-right"><MoneyText amount={advTotals.returned} size="base" /></td>
+                        <td className="py-3 px-4 text-right"><MoneyText amount={advTotals.balance} variant={advTotals.balance > 0 ? 'negative' : 'positive'} size="base" /></td>
+                        <td className="py-3 px-4" />
+                      </tr>
+                    </tfoot>
+                  )}
                 </table>
               </div>
+
+              {/* Advances Pagination Footer */}
+              {filteredAdvances.length > 0 && (
+                <div className="flex flex-col lg:flex-row items-center justify-between gap-3 p-3.5 border-t border-border text-xs">
+                  <p className="text-muted-foreground text-center lg:text-left">
+                    Showing <span className="font-semibold text-foreground">{advFrom}</span>–<span className="font-semibold text-foreground">{advTo}</span> of{' '}
+                    <span className="font-semibold text-foreground">{filteredAdvances.length}</span> advances
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <label className="text-muted-foreground">Rows</label>
+                    <select
+                      value={advPerPage}
+                      onChange={(e) => { setAdvPerPage(Number(e.target.value)); setAdvPage(1); }}
+                      className="h-8 px-2 rounded-lg border border-input bg-card text-xs text-foreground"
+                    >
+                      {[10, 15, 25, 50].map((n) => (
+                        <option key={n} value={n}>{n}</option>
+                      ))}
+                    </select>
+                    <Button size="sm" variant="outline" className="h-8 px-2" disabled={safeAdvPage <= 1} onClick={() => setAdvPage(1)} title="First page">
+                      <ChevronsLeft className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button size="sm" variant="outline" className="h-8 px-2" disabled={safeAdvPage <= 1} onClick={() => setAdvPage((p) => Math.max(1, p - 1))} title="Previous page">
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                    </Button>
+                    {buildPageNumbers(safeAdvPage, advLastPage).map((p, idx) =>
+                      p === '...' ? (
+                        <span key={`adots-${idx}`} className="px-1 text-muted-foreground">…</span>
+                      ) : (
+                        <Button
+                          key={p}
+                          size="sm"
+                          variant={p === safeAdvPage ? 'default' : 'outline'}
+                          className="h-8 min-w-8 px-2 tabular-nums"
+                          onClick={() => setAdvPage(p)}
+                        >
+                          {p}
+                        </Button>
+                      )
+                    )}
+                    <Button size="sm" variant="outline" className="h-8 px-2" disabled={safeAdvPage >= advLastPage} onClick={() => setAdvPage((p) => Math.min(advLastPage, p + 1))} title="Next page">
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button size="sm" variant="outline" className="h-8 px-2" disabled={safeAdvPage >= advLastPage} onClick={() => setAdvPage(advLastPage)} title="Last page">
+                      <ChevronsRight className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
