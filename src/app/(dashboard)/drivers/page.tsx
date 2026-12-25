@@ -21,6 +21,11 @@ import {
   Trash2,
   Eye,
   FileSpreadsheet,
+  SlidersHorizontal,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -65,6 +70,10 @@ export default function DriversPage() {
   const [licenseFilter, setLicenseFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(15);
+  const [sort, setSort] = useState('name');
+  const [direction, setDirection] = useState<'asc' | 'desc'>('asc');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Driver | null>(null);
@@ -88,10 +97,10 @@ export default function DriversPage() {
     }
   };
 
-  const { data, isLoading } = useQuery<{ data: Driver[]; meta?: any; current_page?: number; last_page?: number; total?: number }>({
-    queryKey: ['drivers', statusFilter, licenseFilter, search, page],
+  const { data, isLoading, isFetching } = useQuery<{ data: Driver[]; meta?: any; current_page?: number; last_page?: number; total?: number; from?: number | null; to?: number | null; per_page?: number; stats?: Record<string, number> }>({
+    queryKey: ['drivers', statusFilter, licenseFilter, search, page, perPage, sort, direction],
     queryFn: () => {
-      const q = new URLSearchParams({ page: String(page), per_page: '15' });
+      const q = new URLSearchParams({ page: String(page), per_page: String(perPage), sort, direction });
       if (statusFilter !== 'all') q.set('status', statusFilter);
       if (licenseFilter !== 'all') q.set('license_alert', licenseFilter);
       if (search.trim()) q.set('search', search.trim());
@@ -102,6 +111,32 @@ export default function DriversPage() {
 
   const drivers = data?.data || [];
   const meta = data?.meta ?? data;
+  const stats = data?.stats;
+  const currentPage = meta?.current_page ?? page;
+  const lastPage = meta?.last_page ?? 1;
+  const totalDrivers = meta?.total ?? drivers.length;
+  const fromRow = meta?.from ?? (drivers.length ? (currentPage - 1) * perPage + 1 : 0);
+  const toRow = meta?.to ?? (drivers.length ? fromRow + drivers.length - 1 : 0);
+  const hasActiveFilters = Boolean(search) || statusFilter !== 'all' || licenseFilter !== 'all' || sort !== 'name' || direction !== 'asc';
+  const resetFilters = () => {
+    setSearch(''); setStatusFilter('all'); setLicenseFilter('all');
+    setSort('name'); setDirection('asc'); setPage(1);
+  };
+
+  const pageNumbers = React.useMemo(() => {
+    const pages: (number | '...')[] = [];
+    const total = lastPage;
+    if (total <= 7) {
+      for (let i = 1; i <= total; i++) pages.push(i);
+    } else {
+      pages.push(1);
+      if (currentPage > 3) pages.push('...');
+      for (let i = Math.max(2, currentPage - 1); i <= Math.min(total - 1, currentPage + 1); i++) pages.push(i);
+      if (currentPage < total - 2) pages.push('...');
+      pages.push(total);
+    }
+    return pages;
+  }, [currentPage, lastPage]);
 
   const {
     register,
@@ -222,17 +257,84 @@ export default function DriversPage() {
             <option value="expiring_soon">Expiring within 30 days</option>
             <option value="valid">Valid (&gt;30 days)</option>
           </select>
-          {(search || statusFilter !== 'all' || licenseFilter !== 'all') && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setFiltersOpen((v) => !v)}
+            className="h-9 w-full sm:w-auto text-xs"
+          >
+            <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" />
+            Sort & Filters
+            {(sort !== 'name' || direction !== 'asc') && <span className="ml-1.5 h-1.5 w-1.5 rounded-full bg-primary" />}
+          </Button>
+          {hasActiveFilters && (
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => { setSearch(''); setStatusFilter('all'); setLicenseFilter('all'); setPage(1); }}
+              onClick={resetFilters}
               className="w-full sm:w-auto text-xs"
             >
               Clear filters
             </Button>
           )}
         </div>
+        {filtersOpen && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 p-3 rounded-xl border border-border bg-card">
+            <div>
+              <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Driver Status</label>
+              <select
+                value={statusFilter}
+                onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
+                className="w-full h-9 px-2.5 rounded-lg border border-input bg-card text-xs text-foreground"
+              >
+                <option value="all">All statuses</option>
+                <option value="active">Active</option>
+                <option value="on_trip">On Trip</option>
+                <option value="on_leave">On Leave</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Licence Status</label>
+              <select
+                value={licenseFilter}
+                onChange={(e) => { setLicenseFilter(e.target.value); setPage(1); }}
+                className="w-full h-9 px-2.5 rounded-lg border border-input bg-card text-xs text-foreground"
+              >
+                <option value="all">All licence statuses</option>
+                <option value="expired">Expired</option>
+                <option value="expiring_soon">Expiring within 30 days</option>
+                <option value="valid">Valid (&gt;30 days)</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Sort By</label>
+              <select
+                value={sort}
+                onChange={(e) => { setSort(e.target.value); setPage(1); }}
+                className="w-full h-9 px-2.5 rounded-lg border border-input bg-card text-xs text-foreground"
+              >
+                <option value="name">Driver name</option>
+                <option value="licence_expiry">Licence expiry date</option>
+                <option value="completed_trips">Trips made</option>
+                <option value="total_mileage_km">Total mileage</option>
+                <option value="status">Status</option>
+                <option value="created_at">Date registered</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Order</label>
+              <select
+                value={direction}
+                onChange={(e) => { setDirection(e.target.value as 'asc' | 'desc'); setPage(1); }}
+                className="w-full h-9 px-2.5 rounded-lg border border-input bg-card text-xs text-foreground"
+              >
+                <option value="asc">Ascending (A-Z / lowest first)</option>
+                <option value="desc">Descending (Z-A / highest first)</option>
+              </select>
+            </div>
+          </div>
+        )}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 text-xs">
           {['all', 'active', 'on_trip', 'on_leave', 'inactive'].map((st) => (
             <button
@@ -245,6 +347,7 @@ export default function DriversPage() {
               }`}
             >
               {st.replace('_', ' ')}
+              {stats && <span className={`ml-1.5 ${statusFilter === st ? 'opacity-90' : 'text-muted-foreground'}`}>{stats[st] ?? 0}</span>}
             </button>
           ))}
         </div>
@@ -433,12 +536,55 @@ export default function DriversPage() {
               </tbody>
             </table>
           </div>
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-3 border-t border-border text-xs">
-            <span className="text-muted-foreground text-center sm:text-left">Page {meta?.current_page ?? page} of {meta?.last_page ?? 1} • {meta?.total ?? drivers.length} drivers</span>
-            <div className="flex gap-2 w-full sm:w-auto justify-center">
-              <Button size="sm" variant="outline" disabled={(meta?.current_page ?? page) <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Prev</Button>
-              <Button size="sm" variant="outline" disabled={(meta?.current_page ?? page) >= (meta?.last_page ?? 1)} onClick={() => setPage((p) => p + 1)}>Next</Button>
-            </div>
+        </div>
+      )}
+
+      {/* Footer: summary + rows per page + pagination */}
+      {!isLoading && totalDrivers > 0 && (
+        <div className="flex flex-col lg:flex-row items-center justify-between gap-3 px-1 text-xs">
+          <p className="text-muted-foreground text-center lg:text-left">
+            Showing <span className="font-semibold text-foreground">{fromRow}</span>–<span className="font-semibold text-foreground">{toRow}</span> of{' '}
+            <span className="font-semibold text-foreground">{totalDrivers}</span> drivers
+            {isFetching && <span className="ml-2 text-primary">Updating...</span>}
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <label className="text-muted-foreground">Rows</label>
+            <select
+              value={perPage}
+              onChange={(e) => { setPerPage(Number(e.target.value)); setPage(1); }}
+              className="h-8 px-2 rounded-lg border border-input bg-card text-xs text-foreground"
+            >
+              {[10, 15, 25, 50, 100].map((n) => (
+                <option key={n} value={n}>{n}</option>
+              ))}
+            </select>
+            <Button size="sm" variant="outline" className="h-8 px-2" disabled={currentPage <= 1} onClick={() => setPage(1)} title="First page">
+              <ChevronsLeft className="h-3.5 w-3.5" />
+            </Button>
+            <Button size="sm" variant="outline" className="h-8 px-2" disabled={currentPage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} title="Previous page">
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </Button>
+            {pageNumbers.map((p, idx) =>
+              p === '...' ? (
+                <span key={`dots-${idx}`} className="px-1 text-muted-foreground">…</span>
+              ) : (
+                <Button
+                  key={p}
+                  size="sm"
+                  variant={p === currentPage ? 'default' : 'outline'}
+                  className="h-8 min-w-8 px-2 tabular-nums"
+                  onClick={() => setPage(p)}
+                >
+                  {p}
+                </Button>
+              )
+            )}
+            <Button size="sm" variant="outline" className="h-8 px-2" disabled={currentPage >= lastPage} onClick={() => setPage((p) => p + 1)} title="Next page">
+              <ChevronRight className="h-3.5 w-3.5" />
+            </Button>
+            <Button size="sm" variant="outline" className="h-8 px-2" disabled={currentPage >= lastPage} onClick={() => setPage(lastPage)} title="Last page">
+              <ChevronsRight className="h-3.5 w-3.5" />
+            </Button>
           </div>
         </div>
       )}
