@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,7 +8,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { toast } from 'sonner';
-import { FileCheck, AlertTriangle, Pencil, Trash2 } from 'lucide-react';
+import { FileCheck, AlertTriangle, Pencil, Trash2, FileSpreadsheet } from 'lucide-react';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { MoneyText } from '@/components/shared/MoneyText';
@@ -20,7 +20,7 @@ import { Input } from '@/components/ui/Input';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/Sheet';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/Dialog';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { api } from '@/lib/api';
+import { api, downloadProtectedApiFile } from '@/lib/api';
 import { syncFinancialState } from '@/lib/liveSync';
 import { formatDate, formatKm } from '@/lib/formatters';
 import { Driver } from '@/types';
@@ -42,6 +42,9 @@ export default function DriverDetailPage() {
   const driverId = params.id as string;
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [exportMonth, setExportMonth] = useState('all');
+  const [exportYear, setExportYear] = useState('all');
+  const [isExporting, setIsExporting] = useState(false);
 
   const { data, isLoading } = useQuery<{ data: Driver }>({
     queryKey: ['driver', driverId],
@@ -50,6 +53,33 @@ export default function DriverDetailPage() {
 
   const driver = data?.data;
   const editForm = useForm<DriverFormData>({ resolver: zodResolver(driverSchema) });
+
+  const yearOptions = useMemo(() => {
+    const years = new Set<number>();
+    (driver?.trips ?? []).forEach((trip) => {
+      if (!trip.start_date) return;
+      const y = new Date(trip.start_date).getFullYear();
+      if (!Number.isNaN(y)) years.add(y);
+    });
+    const current = new Date().getFullYear();
+    years.add(current);
+    return Array.from(years).sort((a, b) => b - a);
+  }, [driver?.trips]);
+
+  const monthOptions = [
+    { value: '1', label: 'January' },
+    { value: '2', label: 'February' },
+    { value: '3', label: 'March' },
+    { value: '4', label: 'April' },
+    { value: '5', label: 'May' },
+    { value: '6', label: 'June' },
+    { value: '7', label: 'July' },
+    { value: '8', label: 'August' },
+    { value: '9', label: 'September' },
+    { value: '10', label: 'October' },
+    { value: '11', label: 'November' },
+    { value: '12', label: 'December' },
+  ];
 
   const updateMutation = useMutation({
     mutationFn: (payload: DriverFormData) => api.put(`/drivers/${driverId}`, { ...payload, version: driver?.version }),
@@ -85,6 +115,28 @@ export default function DriverDetailPage() {
     setEditOpen(true);
   };
 
+  const handleExportExcel = async () => {
+    if (!driver) return;
+    try {
+      setIsExporting(true);
+      const params: Record<string, string | number> = {};
+      if (exportMonth !== 'all') params.month = exportMonth;
+      if (exportYear !== 'all') params.year = exportYear;
+      const period = `${exportYear !== 'all' ? exportYear : 'all'}-${exportMonth !== 'all' ? String(exportMonth).padStart(2, '0') : 'all'}`;
+      const safeName = (driver.name || 'driver').replace(/[^A-Za-z0-9_-]+/g, '_');
+      await downloadProtectedApiFile(
+        `/drivers/${driver.id}/export`,
+        `${safeName}_trips_${period}.xlsx`,
+        params
+      );
+      toast.success('Driver trips exported to Excel');
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : 'Failed to export driver trips');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   if (isLoading || !driver) {
     return (
       <div className="space-y-4">
@@ -118,6 +170,52 @@ export default function DriverDetailPage() {
           </div>
         }
       />
+
+      {/* Export */}
+      <Card className="p-4">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <p className="text-sm font-semibold text-foreground">Export Driver Trips (Excel)</p>
+            <p className="text-xs text-muted-foreground">Includes driver ID/name and mileage totals. Filter by month/year.</p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2 sm:items-end">
+            <div className="min-w-[140px]">
+              <label className="text-xs font-medium text-muted-foreground block mb-1">Month</label>
+              <select
+                value={exportMonth}
+                onChange={(e) => setExportMonth(e.target.value)}
+                className="w-full h-9 px-3 rounded-lg border border-input bg-card text-sm"
+              >
+                <option value="all">All months</option>
+                {monthOptions.map((m) => (
+                  <option key={m.value} value={m.value}>{m.label}</option>
+                ))}
+              </select>
+            </div>
+            <div className="min-w-[120px]">
+              <label className="text-xs font-medium text-muted-foreground block mb-1">Year</label>
+              <select
+                value={exportYear}
+                onChange={(e) => setExportYear(e.target.value)}
+                className="w-full h-9 px-3 rounded-lg border border-input bg-card text-sm"
+              >
+                <option value="all">All years</option>
+                {yearOptions.map((y) => (
+                  <option key={y} value={String(y)}>{y}</option>
+                ))}
+              </select>
+            </div>
+            <Button
+              onClick={handleExportExcel}
+              disabled={isExporting}
+              className="h-9 bg-emerald-600 hover:bg-emerald-700 text-white border-0"
+            >
+              <FileSpreadsheet className="mr-1.5 h-4 w-4" />
+              {isExporting ? 'Exporting...' : 'Export Excel'}
+            </Button>
+          </div>
+        </div>
+      </Card>
 
       {/* Summary Profile Header */}
       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
