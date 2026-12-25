@@ -169,7 +169,7 @@ export interface Customer {
   trips?: Trip[];
 }
 
-export type TripStatus = 'planned' | 'in_transit' | 'delivered' | 'invoiced' | 'paid' | 'cancelled';
+export type TripStatus = 'planned' | 'in_transit' | 'delivered' | 'invoiced' | 'paid' | 'delivered_and_cleared' | 'cancelled';
 
 export interface Trip {
   id: number;
@@ -198,6 +198,8 @@ export interface Trip {
   status: TripStatus;
   version?: number;
   is_rate_locked?: boolean;
+  is_expenses_locked?: boolean;
+  is_cleared?: boolean;
   has_active_unlock?: boolean;
   notes?: string | null;
   is_container_trip?: boolean;

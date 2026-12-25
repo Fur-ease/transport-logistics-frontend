@@ -13,7 +13,7 @@ const STEPS = [
   { key: 'in_transit', label: 'In Transit', icon: Truck },
   { key: 'delivered', label: 'Delivered', icon: CheckCircle2 },
   { key: 'invoiced', label: 'Invoiced', icon: FileText },
-  { key: 'paid', label: 'Paid', icon: DollarSign },
+  { key: 'paid', label: 'Delivered & Cleared', icon: DollarSign },
 ];
 
 export function TripStepper({ currentStatus, className }: TripStepperProps) {
@@ -26,7 +26,9 @@ export function TripStepper({ currentStatus, className }: TripStepperProps) {
     );
   }
 
-  const currentIndex = STEPS.findIndex((s) => s.key === currentStatus);
+  const currentIndex = currentStatus === 'delivered_and_cleared'
+    ? STEPS.length
+    : STEPS.findIndex((s) => s.key === currentStatus);
 
   return (
     <div className={cn('w-full py-2 overflow-x-auto no-scrollbar', className)}>

@@ -25,6 +25,9 @@ import {
   ArrowRight,
   Edit3,
   History,
+  Download,
+  FileBadge,
+  Send,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -59,11 +62,11 @@ import {
   SheetFooter,
 } from '@/components/ui/Sheet';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { api, openProtectedFile } from '@/lib/api';
+import { api, openProtectedFile, openProtectedApiPdf } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { formatKES, formatKm, formatDate, formatDateTime } from '@/lib/formatters';
 import { LIVE_REFETCH_MS, syncFinancialState } from '@/lib/liveSync';
-import { Trip, TripExpense, DriverAdvance, Truck, Driver, Customer } from '@/types';
+import { Trip, TripExpense, DriverAdvance, Truck, Driver, Customer, Invoice } from '@/types';
 import { TripDocument, TripDocumentFile, StagedUploadResponse } from '@/types';
 import { validateIso6346, normalizeContainerNumber } from '@/lib/iso6346';
 import {
@@ -167,6 +170,20 @@ export default function TripDetailPage() {
   // Status transition state (Mark delivered modal)
   const [deliveredModalOpen, setDeliveredModalOpen] = useState(false);
   const [endOdometer, setEndOdometer] = useState<number | ''>('');
+
+  // Invoice panel state
+  const [invoiceDetailsOpen, setInvoiceDetailsOpen] = useState(false);
+  const [invoiceEditOpen, setInvoiceEditOpen] = useState(false);
+  const [invoicePaymentOpen, setInvoicePaymentOpen] = useState(false);
+  const [invoiceForm, setInvoiceForm] = useState({ amount: '', due_date: '', notes: '' });
+  const [paymentForm, setPaymentForm] = useState({
+    amount: '',
+    method: 'mpesa',
+    transaction_code: '',
+    payer_name: '',
+    notes: '',
+    paid_at: new Date().toISOString().split('T')[0],
+  });
 
   // Settle advance modal state
   const [settleModalOpen, setSettleModalOpen] = useState(false);
@@ -443,10 +460,10 @@ export default function TripDetailPage() {
   // Update trip status mutation
   const tripStatusMutation = useMutation({
     mutationFn: (updates: { status: string; end_odometer?: number; end_date?: string }) =>
-      api.put(`/trips/${tripId}`, updates),
-    onSuccess: async () => {
+      api.put<{ message?: string }>(`/trips/${tripId}`, updates),
+    onSuccess: async (res) => {
       await syncFinancialState(queryClient);
-      toast.success('Trip status updated');
+      toast.success(res?.message || 'Trip status updated');
       setDeliveredModalOpen(false);
     },
     onError: (err: Error) => {
@@ -470,7 +487,7 @@ export default function TripDetailPage() {
     },
   });
 
-  // Create invoice mutation
+  // Create invoice mutation (fallback if invoice was not auto-generated)
   const createInvoiceMutation = useMutation({
     mutationFn: () => api.post('/invoices', { trip_id: Number(tripId) }),
     onSuccess: async () => {
@@ -481,6 +498,46 @@ export default function TripDetailPage() {
       toast.error(err.message || 'Invoice generation failed');
     },
   });
+
+  const updateInvoiceMutation = useMutation({
+    mutationFn: ({ invoiceId, payload }: { invoiceId: number; payload: Record<string, unknown> }) =>
+      api.put(`/invoices/${invoiceId}`, payload),
+    onSuccess: async () => {
+      await syncFinancialState(queryClient);
+      toast.success('Invoice updated');
+      setInvoiceEditOpen(false);
+    },
+    onError: (err: Error) => toast.error(err.message || 'Failed to update invoice'),
+  });
+
+  const recordPaymentMutation = useMutation({
+    mutationFn: ({ invoiceId, payload }: { invoiceId: number; payload: Record<string, unknown> }) =>
+      api.post(`/invoices/${invoiceId}/payments`, payload),
+    onSuccess: async () => {
+      await syncFinancialState(queryClient);
+      toast.success('Payment recorded — trip marked Delivered & Cleared');
+      setInvoicePaymentOpen(false);
+      setPaymentForm({
+        amount: '',
+        method: 'mpesa',
+        transaction_code: '',
+        payer_name: '',
+        notes: '',
+        paid_at: new Date().toISOString().split('T')[0],
+      });
+    },
+    onError: (err: Error) => toast.error(err.message || 'Failed to record payment'),
+  });
+
+  const previewInvoicePdf = (invoice: Invoice) =>
+    openProtectedApiPdf(`/invoices/${invoice.id}/pdf`).catch((err: Error) =>
+      toast.error(err.message || 'Failed to preview invoice PDF')
+    );
+
+  const downloadInvoicePdf = (invoice: Invoice) =>
+    openProtectedApiPdf(`/invoices/${invoice.id}/pdf?download=1`, `invoice-${invoice.number}.pdf`).catch((err: Error) =>
+      toast.error(err.message || 'Failed to download invoice PDF')
+    );
 
   const stageFile = async (file: File): Promise<string> => {
     if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
@@ -588,6 +645,11 @@ export default function TripDetailPage() {
     );
   }
 
+  const expensesLocked = Boolean(
+    trip.is_expenses_locked || trip.is_cleared || ['paid', 'delivered_and_cleared'].includes(trip.status)
+  );
+  const canRecordPayment = ['owner', 'accountant'].includes(user?.role ?? '');
+
   return (
     <div className="space-y-4 sm:space-y-6">
       <PageHeader
@@ -636,7 +698,7 @@ export default function TripDetailPage() {
               </Button>
             )}
 
-            {trip.status === 'delivered' && !trip.invoice && (
+            {['delivered', 'invoiced'].includes(trip.status) && !trip.invoice && (
               <Button
                 size="sm"
                 onClick={() => createInvoiceMutation.mutate()}
@@ -647,22 +709,26 @@ export default function TripDetailPage() {
               </Button>
             )}
 
-            <Button
-              variant="success"
-              size="sm"
-              onClick={() => openAddExpenseModal('single')}
-            >
-              <Plus className="mr-1.5 h-4 w-4" />
-              <span>Add Expense</span>
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => openAddExpenseModal('bulk')}
-              className="bg-blue-600 hover:bg-blue-700 text-white"
-            >
-              <Plus className="mr-1.5 h-4 w-4" />
-              <span>Add Bulk Expenses</span>
-            </Button>
+            {!expensesLocked && (
+              <>
+                <Button
+                  variant="success"
+                  size="sm"
+                  onClick={() => openAddExpenseModal('single')}
+                >
+                  <Plus className="mr-1.5 h-4 w-4" />
+                  <span>Add Expense</span>
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => openAddExpenseModal('bulk')}
+                  className="bg-blue-600 hover:bg-blue-700 text-white"
+                >
+                  <Plus className="mr-1.5 h-4 w-4" />
+                  <span>Add Bulk Expenses</span>
+                </Button>
+              </>
+            )}
           </div>
         }
       />
@@ -1015,10 +1081,16 @@ export default function TripDetailPage() {
                       Fuel, driver per diems, tolls, cess, and emergency repairs incurred on this trip
                     </CardDescription>
                   </div>
-                  <Button size="sm" onClick={() => openAddExpenseModal('single')}>
-                    <Plus className="mr-1.5 h-4 w-4" />
-                    <span>Add Expense</span>
-                  </Button>
+                  {!expensesLocked ? (
+                    <Button size="sm" onClick={() => openAddExpenseModal('single')}>
+                      <Plus className="mr-1.5 h-4 w-4" />
+                      <span>Add Expense</span>
+                    </Button>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                      <Lock className="h-3.5 w-3.5" /> Expenses locked (Delivered &amp; Cleared)
+                    </span>
+                  )}
                 </CardHeader>
                 <CardContent className="p-0">
                   {/* Mobile Direct Expenses Cards */}
@@ -1442,6 +1514,154 @@ export default function TripDetailPage() {
                 <div className="p-3 rounded-lg bg-secondary/80 border border-border text-[11px] text-muted-foreground leading-relaxed">
                   <strong>Accounting Note:</strong> Contribution reflects net revenue (agreed rate minus applied credit notes) minus approved direct haulage costs. Shared fleet overheads are excluded.
                 </div>
+              </CardContent>
+            </Card>
+
+            {/* Customer Invoice Panel */}
+            <Card>
+              <CardHeader className="pb-3 border-b border-border">
+                <CardTitle className="text-base flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex items-center gap-2">
+                    <FileText className="h-4 w-4 text-primary" />
+                    <span>Customer Invoice</span>
+                  </span>
+                  {trip.invoice && <StatusBadge status={trip.invoice.status} />}
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Generated on delivery · view, edit, preview/download, and record client payment
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-3.5 sm:p-5 text-xs space-y-3">
+                {trip.invoice ? (() => {
+                  const inv = trip.invoice;
+                  const canEdit = !inv.is_amount_locked && inv.status !== 'paid';
+                  return (
+                    <>
+                      <div className="flex items-center justify-between gap-2 py-1.5 border-b border-border/60">
+                        <span className="text-muted-foreground">Invoice #</span>
+                        <span className="font-mono font-bold text-primary">{inv.number}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 py-1.5 border-b border-border/60">
+                        <span className="text-muted-foreground">Amount</span>
+                        <MoneyText amount={inv.amount} size="base" />
+                      </div>
+                      <div className="flex items-center justify-between gap-2 py-1.5 border-b border-border/60">
+                        <span className="text-muted-foreground">Paid</span>
+                        <MoneyText amount={inv.total_paid ?? 0} variant="positive" size="base" />
+                      </div>
+                      {Number(inv.total_credited ?? 0) > 0 && (
+                        <div className="flex items-center justify-between gap-2 py-1.5 border-b border-border/60">
+                          <span className="text-muted-foreground">Credit Notes</span>
+                          <MoneyText amount={inv.total_credited ?? 0} variant="negative" size="base" />
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between gap-2 py-1.5 border-b border-border/60 font-semibold">
+                        <span className="text-muted-foreground">Balance Due</span>
+                        <MoneyText amount={inv.balance_due} variant={inv.balance_due > 0 ? 'negative' : 'muted'} size="base" />
+                      </div>
+                      <div className="flex items-center justify-between gap-2 py-1.5">
+                        <span className="text-muted-foreground">Due Date</span>
+                        <span className="font-medium">{formatDate(inv.due_date)}</span>
+                      </div>
+                      {inv.notes && (
+                        <p className="p-2.5 rounded-lg bg-secondary/50 border border-border text-[11px] text-muted-foreground">
+                          <strong>Notes:</strong> {inv.notes}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 px-2.5 text-xs"
+                          onClick={() => setInvoiceDetailsOpen(true)}
+                        >
+                          <Eye className="h-3.5 w-3.5 mr-1.5" />
+                          View
+                        </Button>
+                        {canEdit && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 px-2.5 text-xs"
+                            onClick={() => {
+                              setInvoiceForm({
+                                amount: String(inv.amount),
+                                due_date: inv.due_date,
+                                notes: inv.notes ?? '',
+                              });
+                              setInvoiceEditOpen(true);
+                            }}
+                          >
+                            <Edit3 className="h-3.5 w-3.5 mr-1.5" />
+                            Edit
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 px-2.5 text-xs"
+                          onClick={() => previewInvoicePdf(inv)}
+                        >
+                          <Eye className="h-3.5 w-3.5 mr-1.5" />
+                          Preview PDF
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 px-2.5 text-xs"
+                          onClick={() => downloadInvoicePdf(inv)}
+                        >
+                          <Download className="h-3.5 w-3.5 mr-1.5" />
+                          Download PDF
+                        </Button>
+                        {canRecordPayment && inv.status !== 'paid' && inv.balance_due > 0 && (
+                          <Button
+                            size="sm"
+                            className="h-8 px-2.5 text-xs"
+                            onClick={() => {
+                              setPaymentForm((prev) => ({
+                                ...prev,
+                                amount: String(inv.balance_due),
+                              }));
+                              setInvoicePaymentOpen(true);
+                            }}
+                          >
+                            <DollarSign className="h-3.5 w-3.5 mr-1.5" />
+                            Record Payment
+                          </Button>
+                        )}
+                      </div>
+                    </>
+                  );
+                })() : (
+                  <div className="space-y-3">
+                    <p className="text-muted-foreground text-xs">
+                      {['delivered', 'invoiced'].includes(trip.status)
+                        ? 'No invoice has been raised for this trip yet.'
+                        : 'An invoice is generated automatically once the trip is marked as delivered.'}
+                    </p>
+                    {['delivered', 'invoiced'].includes(trip.status) && (
+                      <Button
+                        size="sm"
+                        onClick={() => createInvoiceMutation.mutate()}
+                        disabled={createInvoiceMutation.isPending}
+                      >
+                        <FileText className="h-3.5 w-3.5 mr-1.5" />
+                        {createInvoiceMutation.isPending ? 'Generating...' : 'Generate Invoice'}
+                      </Button>
+                    )}
+                  </div>
+                )}
+
+                {expensesLocked && (
+                  <div className="flex items-start gap-2 p-2.5 rounded-lg bg-success-bg/60 border border-success/30 text-success-foreground text-[11px]">
+                    <Lock className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Delivered &amp; Cleared:</strong> Invoice settled. Trip expenses are locked and no additional expenses can be added.
+                    </span>
+                  </div>
+                )}
               </CardContent>
             </Card>
 
@@ -2369,6 +2589,225 @@ export default function TripDetailPage() {
               }}
             >
               {settleAdvanceMutation.isPending ? 'Settling...' : 'Confirm Settlement'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Invoice Details Dialog */}
+      <Dialog open={invoiceDetailsOpen && !!trip.invoice} onOpenChange={setInvoiceDetailsOpen}>
+        <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FileBadge className="h-4 w-4 text-primary" />
+              Invoice {trip.invoice?.number}
+            </DialogTitle>
+            <DialogDescription>
+              Customer invoice details, payment trail, and PDF documents
+            </DialogDescription>
+          </DialogHeader>
+          {trip.invoice && (
+            <div className="space-y-3 text-xs py-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Status</span>
+                <StatusBadge status={trip.invoice.status} />
+              </div>
+              <div className="flex items-center justify-between gap-2 py-1.5 border-b border-border/60">
+                <span className="text-muted-foreground">Customer</span>
+                <span className="font-semibold">{trip.customer?.name}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2 py-1.5 border-b border-border/60">
+                <span className="text-muted-foreground">Amount</span>
+                <MoneyText amount={trip.invoice.amount} size="base" />
+              </div>
+              <div className="flex items-center justify-between gap-2 py-1.5 border-b border-border/60">
+                <span className="text-muted-foreground">Total Paid</span>
+                <MoneyText amount={trip.invoice.total_paid ?? 0} variant="positive" size="base" />
+              </div>
+              <div className="flex items-center justify-between gap-2 py-1.5 border-b border-border/60">
+                <span className="text-muted-foreground">Balance Due</span>
+                <MoneyText amount={trip.invoice.balance_due} variant={trip.invoice.balance_due > 0 ? 'negative' : 'muted'} size="base" />
+              </div>
+              <div className="flex items-center justify-between gap-2 py-1.5 border-b border-border/60">
+                <span className="text-muted-foreground">Due Date</span>
+                <span className="font-medium">{formatDate(trip.invoice.due_date)}</span>
+              </div>
+              {trip.invoice.notes && (
+                <div className="p-2.5 rounded-lg bg-secondary/50 border border-border text-[11px] text-muted-foreground">
+                  <strong>Notes:</strong> {trip.invoice.notes}
+                </div>
+              )}
+
+              {trip.invoice.payments && trip.invoice.payments.length > 0 && (
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground block">Payments</span>
+                  <div className="rounded-lg border border-border divide-y divide-border">
+                    {trip.invoice.payments.map((payment) => (
+                      <div key={payment.id} className="p-2.5 flex items-center justify-between gap-2">
+                        <div>
+                          <span className="font-semibold capitalize">{payment.method}</span>
+                          {payment.transaction_code && <p className="text-[10px] text-muted-foreground font-mono">{payment.transaction_code}</p>}
+                          <p className="text-[10px] text-muted-foreground">{formatDateTime(payment.paid_at)}</p>
+                        </div>
+                        <MoneyText amount={payment.amount} variant="positive" size="sm" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <DialogFooter className="gap-2 pt-2">
+                <Button variant="outline" size="sm" onClick={() => previewInvoicePdf(trip.invoice!)}>
+                  <Eye className="h-3.5 w-3.5 mr-1.5" /> Preview PDF
+                </Button>
+                <Button size="sm" onClick={() => downloadInvoicePdf(trip.invoice!)}>
+                  <Download className="h-3.5 w-3.5 mr-1.5" /> Download PDF
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Invoice Dialog */}
+      <Dialog open={invoiceEditOpen && !!trip.invoice} onOpenChange={setInvoiceEditOpen}>
+        <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Invoice {trip.invoice?.number}</DialogTitle>
+            <DialogDescription>
+              Adjust invoice amount, due date, or notes before payment is recorded.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div>
+              <label className="text-xs font-semibold text-foreground block mb-1">Amount (KES)</label>
+              <Input
+                type="number"
+                value={invoiceForm.amount}
+                onChange={(e) => setInvoiceForm((f) => ({ ...f, amount: e.target.value }))}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-foreground block mb-1">Due Date</label>
+              <Input
+                type="date"
+                value={invoiceForm.due_date}
+                onChange={(e) => setInvoiceForm((f) => ({ ...f, due_date: e.target.value }))}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-foreground block mb-1">Notes</label>
+              <Input
+                value={invoiceForm.notes}
+                onChange={(e) => setInvoiceForm((f) => ({ ...f, notes: e.target.value }))}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setInvoiceEditOpen(false)}>Cancel</Button>
+            <Button
+              disabled={updateInvoiceMutation.isPending || !invoiceForm.amount || !invoiceForm.due_date}
+              onClick={() => {
+                if (!trip.invoice) return;
+                updateInvoiceMutation.mutate({
+                  invoiceId: trip.invoice.id,
+                  payload: {
+                    amount: Number(invoiceForm.amount),
+                    due_date: invoiceForm.due_date,
+                    notes: invoiceForm.notes || null,
+                    version: trip.invoice.version ?? 1,
+                    reason: 'Invoice details updated from trip page',
+                  },
+                });
+              }}
+            >
+              {updateInvoiceMutation.isPending ? 'Saving...' : 'Save Changes'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Record Invoice Payment Dialog */}
+      <Dialog open={invoicePaymentOpen && !!trip.invoice} onOpenChange={setInvoicePaymentOpen}>
+        <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Record Payment for {trip.invoice?.number}</DialogTitle>
+            <DialogDescription>
+              Settling the full balance marks this trip as Delivered &amp; Cleared and locks expenses.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div>
+              <label className="text-xs font-semibold text-foreground block mb-1">Amount (KES)</label>
+              <Input
+                type="number"
+                value={paymentForm.amount}
+                onChange={(e) => setPaymentForm((f) => ({ ...f, amount: e.target.value }))}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-foreground block mb-1">Payment Method</label>
+              <select
+                value={paymentForm.method}
+                onChange={(e) => setPaymentForm((f) => ({ ...f, method: e.target.value }))}
+                className="w-full h-9 px-2 rounded-lg border border-input bg-card text-xs"
+              >
+                <option value="mpesa">M-Pesa</option>
+                <option value="bank">Bank</option>
+                <option value="cash">Cash</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-foreground block mb-1">Paid At</label>
+              <Input
+                type="date"
+                value={paymentForm.paid_at}
+                onChange={(e) => setPaymentForm((f) => ({ ...f, paid_at: e.target.value }))}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-foreground block mb-1">Transaction / Reference Code</label>
+              <Input
+                value={paymentForm.transaction_code}
+                onChange={(e) => setPaymentForm((f) => ({ ...f, transaction_code: e.target.value }))}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-foreground block mb-1">Payer Name</label>
+              <Input
+                value={paymentForm.payer_name}
+                onChange={(e) => setPaymentForm((f) => ({ ...f, payer_name: e.target.value }))}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-foreground block mb-1">Notes</label>
+              <Input
+                value={paymentForm.notes}
+                onChange={(e) => setPaymentForm((f) => ({ ...f, notes: e.target.value }))}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setInvoicePaymentOpen(false)}>Cancel</Button>
+            <Button
+              disabled={recordPaymentMutation.isPending || !paymentForm.amount || !paymentForm.paid_at}
+              onClick={() => {
+                if (!trip.invoice) return;
+                recordPaymentMutation.mutate({
+                  invoiceId: trip.invoice.id,
+                  payload: {
+                    amount: Number(paymentForm.amount),
+                    method: paymentForm.method,
+                    paid_at: paymentForm.paid_at,
+                    transaction_code: paymentForm.transaction_code || undefined,
+                    payer_name: paymentForm.payer_name || undefined,
+                    notes: paymentForm.notes || undefined,
+                  },
+                });
+              }}
+            >
+              <Send className="h-3.5 w-3.5 mr-1.5" />
+              {recordPaymentMutation.isPending ? 'Recording...' : 'Confirm Payment'}
             </Button>
           </DialogFooter>
         </DialogContent>

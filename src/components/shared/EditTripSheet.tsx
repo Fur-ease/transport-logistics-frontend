@@ -77,8 +77,8 @@ export function EditTripSheet({
   const [isUnlocking, setIsUnlocking] = useState(false);
   const [showUnlockModal, setShowUnlockModal] = useState(false);
 
-  const isRateLocked = trip.is_rate_locked || ['invoiced', 'paid'].includes(trip.status);
-  const isSensitiveStatus = ['delivered', 'invoiced', 'paid'].includes(trip.status);
+  const isRateLocked = trip.is_rate_locked || ['invoiced', 'paid', 'delivered_and_cleared'].includes(trip.status);
+  const isSensitiveStatus = ['delivered', 'invoiced', 'paid', 'delivered_and_cleared'].includes(trip.status);
 
   const {
     register,

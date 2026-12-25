@@ -151,6 +151,7 @@ const tripStatusChips = [
   { key: 'delivered', label: 'Delivered' },
   { key: 'invoiced', label: 'Invoiced' },
   { key: 'paid', label: 'Paid' },
+  { key: 'delivered_and_cleared', label: 'Delivered & Cleared' },
   { key: 'cancelled', label: 'Cancelled' },
 ];
 

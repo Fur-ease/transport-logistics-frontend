@@ -19,6 +19,7 @@ type BadgeType =
   | 'delivered'
   | 'invoiced'
   | 'paid'
+  | 'delivered_and_cleared'
   | 'cancelled'
   | 'available'
   | 'in_use'
@@ -84,6 +85,14 @@ export function StatusBadge({ status, className }: StatusBadgeProps) {
         <Badge variant="warning" className={className}>
           <FileText className="h-3 w-3" />
           <span>Invoiced</span>
+        </Badge>
+      );
+
+    case 'delivered_and_cleared':
+      return (
+        <Badge variant="success" className={className}>
+          <CheckCircle2 className="h-3 w-3" />
+          <span>Delivered &amp; Cleared</span>
         </Badge>
       );
 
