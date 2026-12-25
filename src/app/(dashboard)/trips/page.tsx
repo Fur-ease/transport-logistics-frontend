@@ -99,6 +99,7 @@ const statusOptions = [
   { key: 'delivered', label: 'Delivered' },
   { key: 'invoiced', label: 'Invoiced' },
   { key: 'paid', label: 'Paid' },
+  { key: 'delivered_and_cleared', label: 'Delivered & Cleared' },
   { key: 'cancelled', label: 'Cancelled' },
 ];
 
@@ -739,13 +740,12 @@ export default function TripsPage() {
                         >
                           {d.type === 'delivery_note' ? 'DN' : 'EIR'}: {d.document_number}
                           <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              d.status === 'verified'
-                                ? 'bg-success'
-                                : d.status === 'received'
-                                  ? 'bg-primary'
-                                  : 'bg-warning'
-                            }`}
+                            className={`w-1.5 h-1.5 rounded-full ${d.status === 'verified'
+                              ? 'bg-success'
+                              : d.status === 'received'
+                                ? 'bg-primary'
+                                : 'bg-warning'
+                              }`}
                           />
                         </Link>
                       );
@@ -779,127 +779,127 @@ export default function TripsPage() {
           {/* Desktop Table View */}
           <div className="hidden sm:block overflow-x-auto rounded-xl border border-border bg-card shadow-card">
             <table className="w-full text-sm min-w-[1000px]">
-            <thead className="bg-secondary/60 text-muted-foreground text-xs uppercase border-b border-border">
-              <tr>
-                <th className="py-3 px-4 text-left font-medium">Trip Ref</th>
-                <th className="py-3 px-4 text-left font-medium">Route & Dates</th>
-                <th className="py-3 px-4 text-left font-medium">Truck, Trailer & Driver</th>
-                <th className="py-3 px-4 text-left font-medium">Customer & Cargo</th>
-                <th className="py-3 px-4 text-left font-medium">Documents</th>
-                <th className="py-3 px-4 text-right font-medium">Agreed</th>
-                <th className="py-3 px-4 text-right font-medium">CN</th>
-                <th className="py-3 px-4 text-right font-medium">Net Rev</th>
-                <th className="py-3 px-4 text-right font-medium">Direct Costs</th>
-                <th className="py-3 px-4 text-right font-semibold text-success">Contribution</th>
-                <th className="py-3 px-4 text-center font-medium">Status</th>
-                <th className="py-3 px-4 text-right font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {trips.map((trip) => (
-                <tr key={trip.id} className="hover:bg-muted/40 transition-colors">
-                  <td className="py-3.5 px-4 font-mono font-bold text-primary">
-                    <div className="flex items-center gap-1.5">
-                      <Link href={`/trips/${trip.id}`} className="hover:underline">
-                        {trip.reference}
-                      </Link>
-                      {(trip.version ?? 1) > 1 && (
-                        <span className="text-[10px] font-normal px-1.5 py-0.2 rounded bg-primary/10 text-primary border border-primary/20" title={`Version ${trip.version} (Edited)`}>
-                          v{trip.version}
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <p className="font-semibold text-foreground">{trip.origin} → {trip.destination}</p>
-                    <p className="text-xs text-muted-foreground whitespace-nowrap">
-                      {formatDate(trip.start_date)} {trip.end_date ? `to ${formatDate(trip.end_date)}` : '• Ongoing'}
-                    </p>
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <p className="font-mono text-xs font-bold text-foreground">{trip.truck?.reg_number}</p>
-                    {trip.trailer?.reg_number && (
-                      <p className="font-mono text-[11px] text-muted-foreground">
-                        Trailer {trip.trailer.reg_number}
-                      </p>
-                    )}
-                    <p className="text-xs text-muted-foreground">{trip.driver?.name}</p>
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <p className="font-medium text-foreground">{trip.customer?.name}</p>
-                    <p className="text-xs text-muted-foreground truncate max-w-xs">{trip.cargo_description}</p>
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <div className="flex flex-col gap-1 text-[11px]">
-                      {trip.documents && trip.documents.length > 0 ? (
-                        trip.documents.map((d) => {
-                          const docFiles = d.files?.length ? d.files : (d.current_files ?? []);
-                          const firstFile = docFiles[0];
-                          return firstFile ? (
-                            <button
-                              key={d.id}
-                              type="button"
-                              onClick={() => {
-                                setPreviewTitle(`${trip.reference} · ${d.document_number}`);
-                                setPreviewFile(firstFile);
-                              }}
-                              className="inline-flex items-center gap-1 font-mono px-1.5 py-0.5 rounded bg-primary/10 text-primary hover:bg-primary/20 text-[10px] w-fit transition-colors"
-                              title={`View PDF for ${d.document_number}`}
-                            >
-                              <Eye className="h-3 w-3 shrink-0" />
-                              <span>{d.type === 'delivery_note' ? 'DN' : 'EIR'}: {d.document_number}</span>
-                              <span
-                                className={`w-1.5 h-1.5 rounded-full ${d.status === 'verified'
-                                  ? 'bg-success'
-                                  : d.status === 'received'
-                                    ? 'bg-primary'
-                                    : 'bg-warning'
-                                  }`}
-                              />
-                            </button>
-                          ) : (
-                            <Link
-                              key={d.id}
-                              href={`/trips/${trip.id}?tab=documents`}
-                              className="inline-flex items-center gap-1 font-mono px-1.5 py-0.5 rounded bg-secondary text-foreground hover:bg-secondary/80 text-[10px] w-fit"
-                              title="Open trip documents"
-                            >
-                              <span>{d.type === 'delivery_note' ? 'DN' : 'EIR'}: {d.document_number}</span>
-                              <span
-                                className={`w-1.5 h-1.5 rounded-full ${d.status === 'verified'
-                                  ? 'bg-success'
-                                  : d.status === 'received'
-                                    ? 'bg-primary'
-                                    : 'bg-warning'
-                                  }`}
-                              />
-                            </Link>
-                          );
-                        })
-                      ) : (
-                        <Link
-                          href={`/trips/${trip.id}?tab=documents`}
-                          className="text-muted-foreground hover:text-primary text-xs italic hover:underline"
-                        >
-                          Add docs
-                        </Link>
-                      )}
-                    </div>
-                  </td>
-                  <td className="py-3.5 px-4 text-right"><MoneyText amount={trip.agreed_rate} size="base" /></td>
-                  <td className="py-3.5 px-4 text-right"><MoneyText amount={trip.credit_note_amount ?? 0} size="base" /></td>
-                  <td className="py-3.5 px-4 text-right"><MoneyText amount={trip.net_revenue ?? (trip.agreed_rate - (trip.credit_note_amount ?? 0))} size="base" /></td>
-                  <td className="py-3.5 px-4 text-right"><MoneyText amount={trip.approved_expenses_total} variant="negative" size="base" /></td>
-                  <td className="py-3.5 px-4 text-right"><MoneyText amount={trip.contribution} variant={trip.contribution < 0 ? 'negative' : 'positive'} size="base" /></td>
-                  <td className="py-3.5 px-4 text-center">
-                    <StatusBadge status={trip.status} />
-                  </td>
-                  <td className="py-3.5 px-4 text-right">{renderRowActions(trip)}</td>
+              <thead className="bg-secondary/60 text-muted-foreground text-xs uppercase border-b border-border">
+                <tr>
+                  <th className="py-3 px-4 text-left font-medium">Trip Ref</th>
+                  <th className="py-3 px-4 text-left font-medium">Route & Dates</th>
+                  <th className="py-3 px-4 text-left font-medium">Truck, Trailer & Driver</th>
+                  <th className="py-3 px-4 text-left font-medium">Customer & Cargo</th>
+                  {/*      <th className="py-3 px-4 text-left font-medium">Documents </th>*/}
+                  <th className="py-3 px-4 text-right font-medium">Agreed</th>
+                  <th className="py-3 px-4 text-right font-medium">CN</th>
+                  <th className="py-3 px-4 text-right font-medium">Net Rev</th>
+                  <th className="py-3 px-4 text-right font-medium">Direct Costs</th>
+                  <th className="py-3 px-4 text-right font-semibold text-success">Contribution</th>
+                  <th className="py-3 px-4 text-center font-medium">Status</th>
+                  <th className="py-3 px-4 text-right font-medium">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {trips.map((trip) => (
+                  <tr key={trip.id} className="hover:bg-muted/40 transition-colors">
+                    <td className="py-3.5 px-4 font-mono font-bold text-primary">
+                      <div className="flex items-center gap-1.5">
+                        <Link href={`/trips/${trip.id}`} className="hover:underline">
+                          {trip.reference}
+                        </Link>
+                        {(trip.version ?? 1) > 1 && (
+                          <span className="text-[10px] font-normal px-1.5 py-0.2 rounded bg-primary/10 text-primary border border-primary/20" title={`Version ${trip.version} (Edited)`}>
+                            v{trip.version}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <p className="font-semibold text-foreground">{trip.origin} → {trip.destination}</p>
+                      <p className="text-xs text-muted-foreground whitespace-nowrap">
+                        {formatDate(trip.start_date)} {trip.end_date ? `to ${formatDate(trip.end_date)}` : '• Ongoing'}
+                      </p>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <p className="font-mono text-xs font-bold text-foreground">{trip.truck?.reg_number}</p>
+                      {trip.trailer?.reg_number && (
+                        <p className="font-mono text-[11px] text-muted-foreground">
+                          Trailer {trip.trailer.reg_number}
+                        </p>
+                      )}
+                      <p className="text-xs text-muted-foreground">{trip.driver?.name}</p>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <p className="font-medium text-foreground">{trip.customer?.name}</p>
+                      <p className="text-xs text-muted-foreground truncate max-w-xs">{trip.cargo_description}</p>
+                    </td>
+                    {/* <td className="py-3.5 px-4">
+                      <div className="flex flex-col gap-1 text-[11px]">
+                        {trip.documents && trip.documents.length > 0 ? (
+                          trip.documents.map((d) => {
+                            const docFiles = d.files?.length ? d.files : (d.current_files ?? []);
+                            const firstFile = docFiles[0];
+                            return firstFile ? (
+                              <button
+                                key={d.id}
+                                type="button"
+                                onClick={() => {
+                                  setPreviewTitle(`${trip.reference} · ${d.document_number}`);
+                                  setPreviewFile(firstFile);
+                                }}
+                                className="inline-flex items-center gap-1 font-mono px-1.5 py-0.5 rounded bg-primary/10 text-primary hover:bg-primary/20 text-[10px] w-fit transition-colors"
+                                title={`View PDF for ${d.document_number}`}
+                              >
+                                <Eye className="h-3 w-3 shrink-0" />
+                                <span>{d.type === 'delivery_note' ? 'DN' : 'EIR'}: {d.document_number}</span>
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${d.status === 'verified'
+                                    ? 'bg-success'
+                                    : d.status === 'received'
+                                      ? 'bg-primary'
+                                      : 'bg-warning'
+                                    }`}
+                                />
+                              </button>
+                            ) : (
+                              <Link
+                                key={d.id}
+                                href={`/trips/${trip.id}?tab=documents`}
+                                className="inline-flex items-center gap-1 font-mono px-1.5 py-0.5 rounded bg-secondary text-foreground hover:bg-secondary/80 text-[10px] w-fit"
+                                title="Open trip documents"
+                              >
+                                <span>{d.type === 'delivery_note' ? 'DN' : 'EIR'}: {d.document_number}</span>
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${d.status === 'verified'
+                                    ? 'bg-success'
+                                    : d.status === 'received'
+                                      ? 'bg-primary'
+                                      : 'bg-warning'
+                                    }`}
+                                />
+                              </Link>
+                            );
+                          })
+                        ) : (
+                          <Link
+                            href={`/trips/${trip.id}?tab=documents`}
+                            className="text-muted-foreground hover:text-primary text-xs italic hover:underline"
+                          >
+                            Add docs
+                          </Link>
+                        )}
+                      </div>
+                    </td> */}
+                    <td className="py-3.5 px-4 text-right"><MoneyText amount={trip.agreed_rate} size="base" /></td>
+                    <td className="py-3.5 px-4 text-right"><MoneyText amount={trip.credit_note_amount ?? 0} size="base" /></td>
+                    <td className="py-3.5 px-4 text-right"><MoneyText amount={trip.net_revenue ?? (trip.agreed_rate - (trip.credit_note_amount ?? 0))} size="base" /></td>
+                    <td className="py-3.5 px-4 text-right"><MoneyText amount={trip.approved_expenses_total} variant="negative" size="base" /></td>
+                    <td className="py-3.5 px-4 text-right"><MoneyText amount={trip.contribution} variant={trip.contribution < 0 ? 'negative' : 'positive'} size="base" /></td>
+                    <td className="py-3.5 px-4 text-center">
+                      <StatusBadge status={trip.status} />
+                    </td>
+                    <td className="py-3.5 px-4 text-right">{renderRowActions(trip)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
 
