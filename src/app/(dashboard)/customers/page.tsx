@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/DropdownMenu';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { api } from '@/lib/api';
+import { useAuth } from '@/components/providers/AuthProvider';
 import { formatKES } from '@/lib/formatters';
 import { Customer } from '@/types';
 
@@ -34,6 +35,8 @@ type CustomerFormData = z.infer<typeof customerSchema>;
 
 export default function CustomersPage() {
   const queryClient = useQueryClient();
+  const { isOwner, isManager, isAccountant } = useAuth();
+  const canManageCustomers = isOwner || isManager || isAccountant;
   const [search, setSearch] = useState('');
   const [hasBalance, setHasBalance] = useState('');
   const [page, setPage] = useState(1);
@@ -120,10 +123,12 @@ export default function CustomersPage() {
         title="Customers & Receivables"
         description="Accounts directory, credit terms, billed totals, payments received, and balances owed."
         actions={
-          <Button onClick={() => setSheetOpen(true)} size="sm">
-            <Plus className="mr-1.5 h-4 w-4" />
-            <span>Add Customer</span>
-          </Button>
+          canManageCustomers ? (
+            <Button onClick={() => setSheetOpen(true)} size="sm">
+              <Plus className="mr-1.5 h-4 w-4" />
+              <span>Add Customer</span>
+            </Button>
+          ) : undefined
         }
       />
 
@@ -201,14 +206,18 @@ export default function CustomersPage() {
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-52">
                       <DropdownMenuItem asChild><Link href={`/customers/${cust.id}`}><Eye className="mr-2 h-4 w-4" />View details</Link></DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => openEdit(cust)}><Pencil className="mr-2 h-4 w-4" />Edit customer</DropdownMenuItem>
+                      {canManageCustomers && <DropdownMenuItem onClick={() => openEdit(cust)}><Pencil className="mr-2 h-4 w-4" />Edit customer</DropdownMenuItem>}
                       <DropdownMenuSeparator />
                       <DropdownMenuItem asChild><Link href={`/invoices?customer_id=${cust.id}`}><FileText className="mr-2 h-4 w-4" />View invoices</Link></DropdownMenuItem>
                       <DropdownMenuItem onClick={() => copyText('Phone number', cust.phone)}><Copy className="mr-2 h-4 w-4" />Copy phone</DropdownMenuItem>
                       {cust.phone && <DropdownMenuItem asChild><a href={`tel:${cust.phone}`}><Phone className="mr-2 h-4 w-4" />Call</a></DropdownMenuItem>}
                       {cust.email && <DropdownMenuItem asChild><a href={`mailto:${cust.email}`}><Mail className="mr-2 h-4 w-4" />Email</a></DropdownMenuItem>}
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onClick={() => setDeleteTarget(cust)} className="text-destructive focus:text-destructive"><Trash2 className="mr-2 h-4 w-4" />Delete</DropdownMenuItem>
+                      {isOwner && (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem onClick={() => setDeleteTarget(cust)} className="text-destructive focus:text-destructive"><Trash2 className="mr-2 h-4 w-4" />Delete</DropdownMenuItem>
+                        </>
+                      )}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
@@ -268,14 +277,18 @@ export default function CustomersPage() {
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-52">
                           <DropdownMenuItem asChild><Link href={`/customers/${cust.id}`}><Eye className="mr-2 h-4 w-4" />View details</Link></DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => openEdit(cust)}><Pencil className="mr-2 h-4 w-4" />Edit customer</DropdownMenuItem>
+                          {canManageCustomers && <DropdownMenuItem onClick={() => openEdit(cust)}><Pencil className="mr-2 h-4 w-4" />Edit customer</DropdownMenuItem>}
                           <DropdownMenuSeparator />
                           <DropdownMenuItem asChild><Link href={`/invoices?customer_id=${cust.id}`}><FileText className="mr-2 h-4 w-4" />View invoices</Link></DropdownMenuItem>
                           <DropdownMenuItem onClick={() => copyText('Phone number', cust.phone)}><Copy className="mr-2 h-4 w-4" />Copy phone</DropdownMenuItem>
                           {cust.phone && <DropdownMenuItem asChild><a href={`tel:${cust.phone}`}><Phone className="mr-2 h-4 w-4" />Call</a></DropdownMenuItem>}
                           {cust.email && <DropdownMenuItem asChild><a href={`mailto:${cust.email}`}><Mail className="mr-2 h-4 w-4" />Email</a></DropdownMenuItem>}
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem onClick={() => setDeleteTarget(cust)} className="text-destructive focus:text-destructive"><Trash2 className="mr-2 h-4 w-4" />Delete</DropdownMenuItem>
+                          {isOwner && (
+                            <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem onClick={() => setDeleteTarget(cust)} className="text-destructive focus:text-destructive"><Trash2 className="mr-2 h-4 w-4" />Delete</DropdownMenuItem>
+                            </>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </td>

@@ -130,6 +130,9 @@ export default function TripDetailPage() {
   const tripId = params.id as string;
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { isOwner, isManager, isAccountant } = useAuth();
+  const canManageTrips = isOwner || isManager;
+  const canBill = isOwner || isAccountant;
   const { user } = useAuth();
 
   const [addExpenseOpen, setAddExpenseOpen] = useState(false);
@@ -667,16 +670,18 @@ export default function TripDetailPage() {
         ]}
         actions={
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            <Button
-              variant="secondary"
-              size="sm"
-              className="bg-sky-100 text-sky-800 hover:bg-sky-200 border border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800 dark:hover:bg-sky-900/60"
-              onClick={() => setEditTripSheetOpen(true)}
-            >
-              <Edit3 className="mr-1.5 h-4 w-4" />
-              <span>Edit Details</span>
-            </Button>
-            {trip.status === 'planned' && (
+            {canManageTrips && (
+              <Button
+                variant="secondary"
+                size="sm"
+                className="bg-sky-100 text-sky-800 hover:bg-sky-200 border border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800 dark:hover:bg-sky-900/60"
+                onClick={() => setEditTripSheetOpen(true)}
+              >
+                <Edit3 className="mr-1.5 h-4 w-4" />
+                <span>Edit Details</span>
+              </Button>
+            )}
+            {canManageTrips && trip.status === 'planned' && (
               <Button
                 size="sm"
                 onClick={() => tripStatusMutation.mutate({ status: 'in_transit' })}
@@ -686,7 +691,7 @@ export default function TripDetailPage() {
               </Button>
             )}
 
-            {trip.status === 'in_transit' && (
+            {canManageTrips && trip.status === 'in_transit' && (
               <Button
                 size="sm"
                 onClick={() => {
@@ -698,7 +703,7 @@ export default function TripDetailPage() {
               </Button>
             )}
 
-            {['delivered', 'invoiced'].includes(trip.status) && !trip.invoice && (
+            {canBill && ['delivered', 'invoiced'].includes(trip.status) && !trip.invoice && (
               <Button
                 size="sm"
                 onClick={() => createInvoiceMutation.mutate()}

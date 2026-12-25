@@ -455,10 +455,12 @@ export default function TripsPage() {
         title="Trips & Dispatch"
         description="The central record of truth linking truck, trailer, driver, customer, agreed revenue, and every trip expense."
         actions={
-          <Button onClick={() => setSheetOpen(true)} size="sm">
-            <Plus className="mr-1.5 h-4 w-4" />
-            <span>Create Trip</span>
-          </Button>
+          canManage ? (
+            <Button onClick={() => setSheetOpen(true)} size="sm">
+              <Plus className="mr-1.5 h-4 w-4" />
+              <span>Create Trip</span>
+            </Button>
+          ) : undefined
         }
       />
 
@@ -656,8 +658,8 @@ export default function TripsPage() {
               ? 'No trips match the current filters. Try clearing them.'
               : 'Create your first haulage trip to begin.'
           }
-          actionLabel={hasActiveFilters ? 'Clear Filters' : 'Create Trip'}
-          onAction={hasActiveFilters ? resetFilters : () => setSheetOpen(true)}
+          actionLabel={hasActiveFilters ? 'Clear Filters' : canManage ? 'Create Trip' : undefined}
+          onAction={hasActiveFilters ? resetFilters : canManage ? () => setSheetOpen(true) : undefined}
         />
       ) : (
         <>

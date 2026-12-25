@@ -396,14 +396,18 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              <Button
-                onClick={() => updateOrgMutation.mutate()}
-                disabled={updateOrgMutation.isPending}
-                size="sm"
-                className="w-full sm:w-auto"
-              >
-                {updateOrgMutation.isPending ? 'Saving...' : 'Save Profile Changes'}
-              </Button>
+              {isOwner ? (
+                <Button
+                  onClick={() => updateOrgMutation.mutate()}
+                  disabled={updateOrgMutation.isPending}
+                  size="sm"
+                  className="w-full sm:w-auto"
+                >
+                  {updateOrgMutation.isPending ? 'Saving...' : 'Save Profile Changes'}
+                </Button>
+              ) : (
+                <p className="text-xs text-muted-foreground">View only — only the company Owner can edit organization settings.</p>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
@@ -786,7 +790,7 @@ export default function SettingsPage() {
                   <div className="p-4 text-center text-xs text-muted-foreground">No data quality rules found.</div>
                 ) : (
                   pagedRuleEntries.map(([key, rule]) => {
-                    const canEdit = currentUser?.role === 'owner' || currentUser?.role === 'manager';
+                    const canEdit = isOwner;
                     return (
                       <div key={key} className="p-3.5 space-y-2.5">
                         <div className="flex items-start justify-between gap-2">
@@ -860,7 +864,7 @@ export default function SettingsPage() {
                   </thead>
                   <tbody className="divide-y divide-border">
                     {pagedRuleEntries.map(([key, rule]) => {
-                      const canEdit = currentUser?.role === 'owner' || currentUser?.role === 'manager';
+                      const canEdit = isOwner;
                       return (
                         <tr key={key} className="hover:bg-muted/40 transition-colors">
                           <td className="py-3 px-3 max-w-sm">

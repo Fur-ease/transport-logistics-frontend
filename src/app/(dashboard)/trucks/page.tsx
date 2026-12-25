@@ -446,10 +446,12 @@ export default function TrucksPage() {
                 <span>{isExporting ? 'Exporting...' : 'Export Excel'}</span>
               </Button>
 
-              <Button onClick={openCreate} size="sm">
-                <Plus className="mr-1.5 h-4 w-4" />
-                <span>Add Truck Head</span>
-              </Button>
+              {canManage && (
+                <Button onClick={openCreate} size="sm">
+                  <Plus className="mr-1.5 h-4 w-4" />
+                  <span>Add Truck Head</span>
+                </Button>
+              )}
             </div>
           ) : undefined
         }

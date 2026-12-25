@@ -45,6 +45,7 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/Dialog';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { api, downloadProtectedApiFile } from '@/lib/api';
+import { useAuth } from '@/components/providers/AuthProvider';
 import { formatDate, formatKm } from '@/lib/formatters';
 import { Driver } from '@/types';
 
@@ -66,6 +67,8 @@ type EditDriverFormData = z.infer<typeof editDriverSchema>;
 
 export default function DriversPage() {
   const queryClient = useQueryClient();
+  const { isOwner, isManager } = useAuth();
+  const canManage = isOwner || isManager;
   const [statusFilter, setStatusFilter] = useState('all');
   const [licenseFilter, setLicenseFilter] = useState('all');
   const [search, setSearch] = useState('');
@@ -227,10 +230,12 @@ export default function DriversPage() {
               <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
               <span>{isExporting ? 'Exporting...' : 'Export Excel'}</span>
             </Button>
-            <Button onClick={() => setSheetOpen(true)} size="sm">
-              <Plus className="mr-1.5 h-4 w-4" />
-              <span>Add Driver</span>
-            </Button>
+            {canManage && (
+              <Button onClick={() => setSheetOpen(true)} size="sm">
+                <Plus className="mr-1.5 h-4 w-4" />
+                <span>Add Driver</span>
+              </Button>
+            )}
           </div>
         }
       />
@@ -365,8 +370,8 @@ export default function DriversPage() {
           icon={<Users className="h-8 w-8" />}
           title="No drivers found"
           description={search ? 'No driver matches your search query.' : 'Add your first driver to the team.'}
-          actionLabel="Add Driver"
-          onAction={() => setSheetOpen(true)}
+          actionLabel={canManage ? 'Add Driver' : undefined}
+          onAction={canManage ? () => setSheetOpen(true) : undefined}
         />
       ) : (
         <div className="rounded-xl border border-border bg-card shadow-card overflow-hidden">
@@ -434,17 +439,21 @@ export default function DriversPage() {
                         <Eye className="h-3.5 w-3.5 mr-1" /> View
                       </Link>
                     </Button>
-                    <Button variant="outline" size="sm" className="h-7 text-xs px-2.5" onClick={() => openEdit(driver)}>
-                      <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-7 text-xs px-2.5 text-destructive hover:text-destructive"
-                      onClick={() => setDeleteTarget(driver)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5 mr-1" /> Delete
-                    </Button>
+                    {canManage && (
+                      <Button variant="outline" size="sm" className="h-7 text-xs px-2.5" onClick={() => openEdit(driver)}>
+                        <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
+                      </Button>
+                    )}
+                    {isOwner && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs px-2.5 text-destructive hover:text-destructive"
+                        onClick={() => setDeleteTarget(driver)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5 mr-1" /> Delete
+                      </Button>
+                    )}
                   </div>
                 </div>
               );
@@ -522,12 +531,16 @@ export default function DriversPage() {
                           <Button asChild variant="ghost" size="sm" title="View profile">
                             <Link href={`/drivers/${driver.id}`}><Eye className="h-4 w-4" /></Link>
                           </Button>
-                          <Button variant="ghost" size="sm" onClick={() => openEdit(driver)} title="Edit driver">
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button variant="ghost" size="sm" onClick={() => setDeleteTarget(driver)} title="Delete/deactivate driver" className="text-destructive hover:text-destructive">
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                          {canManage && (
+                            <Button variant="ghost" size="sm" onClick={() => openEdit(driver)} title="Edit driver">
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                          )}
+                          {isOwner && (
+                            <Button variant="ghost" size="sm" onClick={() => setDeleteTarget(driver)} title="Delete/deactivate driver" className="text-destructive hover:text-destructive">
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          )}
                         </div>
                       </td>
                     </tr>

@@ -32,6 +32,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/Dialog';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { api, downloadProtectedApiFile } from '@/lib/api';
+import { useAuth } from '@/components/providers/AuthProvider';
 import { syncFinancialState } from '@/lib/liveSync';
 import { formatDate, formatKm } from '@/lib/formatters';
 import { Driver } from '@/types';
@@ -50,6 +51,8 @@ export default function DriverDetailPage() {
   const params = useParams();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { isOwner, isManager } = useAuth();
+  const canManage = isOwner || isManager;
   const driverId = params.id as string;
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -290,8 +293,8 @@ export default function DriverDetailPage() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={driver.status} />
-            <Button size="sm" variant="outline" onClick={openEdit}><Pencil className="mr-1.5 h-3.5 w-3.5" />Edit</Button>
-            <Button size="sm" variant="destructive" onClick={() => setDeleteOpen(true)}><Trash2 className="mr-1.5 h-3.5 w-3.5" />Delete</Button>
+            {canManage && <Button size="sm" variant="outline" onClick={openEdit}><Pencil className="mr-1.5 h-3.5 w-3.5" />Edit</Button>}
+            {isOwner && <Button size="sm" variant="destructive" onClick={() => setDeleteOpen(true)}><Trash2 className="mr-1.5 h-3.5 w-3.5" />Delete</Button>}
           </div>
         }
       />

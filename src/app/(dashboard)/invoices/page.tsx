@@ -55,6 +55,7 @@ import {
 } from '@/components/ui/DropdownMenu';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { api, openProtectedFile, openProtectedApiPdf, downloadProtectedApiFile } from '@/lib/api';
+import { useAuth } from '@/components/providers/AuthProvider';
 import { LIVE_REFETCH_MS, syncFinancialState } from '@/lib/liveSync';
 import { formatKES, formatDate, formatDateTime } from '@/lib/formatters';
 import { Invoice, Payment, Customer } from '@/types';
@@ -95,6 +96,8 @@ const statusOptions = [
 
 export default function InvoicesPage() {
   const queryClient = useQueryClient();
+  const { isOwner, isAccountant } = useAuth();
+  const canBill = isOwner || isAccountant;
   const searchParams = useSearchParams();
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchInput, setSearchInput] = useState('');
@@ -382,8 +385,8 @@ export default function InvoicesPage() {
                             Generate / Download Invoice
                           </DropdownMenuItem>
                           {inv.trip && <DropdownMenuItem asChild><Link href={`/trips/${inv.trip.id}`} className="flex items-center gap-2"><ArrowUpRight className="h-3.5 w-3.5" />Open trip</Link></DropdownMenuItem>}
-                          {inv.status !== 'paid' && <DropdownMenuItem onClick={() => openPaymentModal(inv)} className="gap-2"><DollarSign className="h-3.5 w-3.5" />Record payment</DropdownMenuItem>}
-                          <DropdownMenuItem onClick={() => setCreditNoteInvoice(inv)} className="gap-2"><FileBadge className="h-3.5 w-3.5" />Issue credit note</DropdownMenuItem>
+                          {canBill && inv.status !== 'paid' && <DropdownMenuItem onClick={() => openPaymentModal(inv)} className="gap-2"><DollarSign className="h-3.5 w-3.5" />Record payment</DropdownMenuItem>}
+                          {canBill && <DropdownMenuItem onClick={() => setCreditNoteInvoice(inv)} className="gap-2"><FileBadge className="h-3.5 w-3.5" />Issue credit note</DropdownMenuItem>}
                           <DropdownMenuSeparator />
                           <DropdownMenuItem onClick={() => navigator.clipboard.writeText(inv.number)} className="gap-2"><Copy className="h-3.5 w-3.5" />Copy invoice #</DropdownMenuItem>
                         </DropdownMenuContent>
@@ -493,7 +496,7 @@ export default function InvoicesPage() {
               </div>
               <div className="space-y-2">
                 <div className="flex items-center justify-between"><span className="font-semibold text-foreground text-sm flex items-center gap-1.5"><DollarSign className="h-4 w-4 text-primary" />Payment Entries</span>
-                  {detailsModalInvoice.balance_due > 0 && <Button size="sm" className="h-7 text-xs" onClick={() => { const inv = detailsModalInvoice; setDetailsModalInvoice(null); openPaymentModal(inv); }}>Record Payment</Button>}</div>
+                  {canBill && detailsModalInvoice.balance_due > 0 && <Button size="sm" className="h-7 text-xs" onClick={() => { const inv = detailsModalInvoice; setDetailsModalInvoice(null); openPaymentModal(inv); }}>Record Payment</Button>}</div>
                 {!detailsModalInvoice.payments?.length ? <p className="text-muted-foreground p-3 text-center bg-secondary/30 rounded-lg">No payment records entered yet.</p> : (
                   <div className="overflow-x-auto rounded-lg border border-border"><table className="w-full text-xs"><thead className="bg-secondary/60 text-muted-foreground border-b border-border"><tr><th className="py-2 px-3 text-left">Date</th><th className="py-2 px-3 text-left">Method / Details</th><th className="py-2 px-3 text-left">Proof</th><th className="py-2 px-3 text-right">Amount</th><th className="py-2 px-3 text-center">Status</th><th className="py-2 px-3 text-right">Action</th></tr></thead>
                     <tbody className="divide-y divide-border">{detailsModalInvoice.payments.map(p => { const isVoided = p.status === 'voided'; const details = [p.bank_name && `Bank: ${p.bank_name}`, p.cheque_number && `Cheque: ${p.cheque_number}`, p.transaction_code && `Txn: ${p.transaction_code}`, p.payer_name && `Payer: ${p.payer_name}`, p.reference && `Ref: ${p.reference}`].filter(Boolean) as string[]; return (
@@ -503,7 +506,7 @@ export default function InvoicesPage() {
                         <td className="py-2.5 px-3">{p.proof_path ? <button type="button" onClick={() => openProtectedFile(p.proof_path!)} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"><Paperclip className="h-3 w-3" />View</button> : <span className="text-muted-foreground text-[11px]">—</span>}</td>
                         <td className={`py-2.5 px-3 text-right font-mono font-semibold ${isVoided ? 'line-through' : ''}`}>{formatKES(p.amount)}</td>
                         <td className="py-2.5 px-3 text-center">{isVoided ? <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-destructive/10 text-destructive border border-destructive/20">Voided</span> : <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-success/10 text-success border border-success/20">Valid</span>}</td>
-                        <td className="py-2.5 px-3 text-right">{!isVoided && <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px] text-destructive hover:bg-destructive/10" onClick={() => setVoidingPayment(p)}><Ban className="h-3 w-3 mr-1" />Void</Button>}</td>
+                        <td className="py-2.5 px-3 text-right">{canBill && !isVoided && <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px] text-destructive hover:bg-destructive/10" onClick={() => setVoidingPayment(p)}><Ban className="h-3 w-3 mr-1" />Void</Button>}</td>
                       </tr>); })}</tbody></table></div>
                 )}
               </div>
