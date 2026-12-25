@@ -226,7 +226,7 @@ export default function SettingsPage() {
       setOrgPhone(org.phone || '');
       setOrgEmail(org.email || '');
       setOrgAddress(org.address || '');
-      setOrgTaxPin(org.tax_pin || '');
+      setOrgTaxPin((org.tax_pin || '').toUpperCase());
       setOrgBankDetails(org.bank_details || '');
       setFuelThreshold(org.fuel_alert_threshold_pct || 20);
     }
@@ -239,7 +239,7 @@ export default function SettingsPage() {
         phone: orgPhone || null,
         email: orgEmail || null,
         address: orgAddress || null,
-        tax_pin: orgTaxPin || null,
+        tax_pin: orgTaxPin ? orgTaxPin.trim().toUpperCase() : null,
         bank_details: orgBankDetails || null,
         fuel_alert_threshold_pct: fuelThreshold,
       }),
@@ -365,7 +365,7 @@ export default function SettingsPage() {
                   <label className="text-xs font-semibold text-foreground block mb-1">Tax / KRA PIN</label>
                   <Input
                     value={orgTaxPin}
-                    onChange={(e) => setOrgTaxPin(e.target.value)}
+                    onChange={(e) => setOrgTaxPin(e.target.value.toUpperCase())}
                     placeholder="e.g. P051234567A"
                     className="w-full text-xs sm:text-sm font-mono uppercase"
                   />
