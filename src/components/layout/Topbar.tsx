@@ -21,7 +21,6 @@ import {
   FileText,
   BarChart3,
   Settings as SettingsIcon,
-  Receipt,
   Palette,
   ShieldAlert,
   FileSpreadsheet,
@@ -61,7 +60,6 @@ export function Topbar() {
         { label: 'Dashboard', href: '/', icon: LayoutDashboard },
         { label: 'Trips & Dispatch', href: '/trips', icon: MapPin },
         { label: 'Missing Entries', href: '/operations/missing-entries', icon: ShieldAlert },
-        { label: 'Driver Portal', href: '/driver', icon: Receipt },
       ],
     },
     {

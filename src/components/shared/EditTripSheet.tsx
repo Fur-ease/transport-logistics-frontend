@@ -32,7 +32,7 @@ const tripEditSchema = z.object({
   agreed_rate: z.number().min(0, 'Rate must be >= 0'),
   start_date: z.string().min(1, 'Start date required'),
   end_date: z.string().optional().nullable(),
-  start_odometer: z.number().min(0, 'Start odometer must be >= 0'),
+  start_odometer: z.number().min(0, 'Start odometer must be >= 0').optional().nullable(),
   end_odometer: z.number().optional().nullable(),
   truck_id: z.number().min(1, 'Select a truck'),
   trailer_id: z.number().nullable().optional(),
@@ -223,7 +223,15 @@ export function EditTripSheet({
       return;
     }
 
-    updateMutation.mutate(data);
+    const selectedTruck = trucks.find(t => t.id === Number(data.truck_id));
+    const noOdometer = (selectedTruck?.has_odometer ?? trip.truck?.has_odometer) === false;
+    updateMutation.mutate({
+      ...data,
+      origin: data.origin.trim().toUpperCase(),
+      destination: data.destination.trim().toUpperCase(),
+      start_odometer: noOdometer ? null : data.start_odometer,
+      end_odometer: noOdometer ? null : data.end_odometer,
+    });
   };
 
   return (
@@ -284,12 +292,12 @@ export function EditTripSheet({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold text-foreground block mb-1">Origin *</label>
-                <Input {...register('origin')} />
+                <Input {...register('origin')} onChange={(e) => { e.target.value = e.target.value.toUpperCase(); register('origin').onChange(e); }} />
                 {errors.origin && <p className="text-[11px] text-destructive mt-1">{errors.origin.message}</p>}
               </div>
               <div>
                 <label className="text-xs font-semibold text-foreground block mb-1">Destination *</label>
-                <Input {...register('destination')} />
+                <Input {...register('destination')} onChange={(e) => { e.target.value = e.target.value.toUpperCase(); register('destination').onChange(e); }} />
                 {errors.destination && <p className="text-[11px] text-destructive mt-1">{errors.destination.message}</p>}
               </div>
             </div>
@@ -414,14 +422,18 @@ export function EditTripSheet({
                 <Input type="date" {...register('end_date')} />
               </div>
 
-              <div>
-                <label className="text-xs font-semibold text-foreground block mb-1">Start Odometer (KM) *</label>
-                <Input type="number" {...register('start_odometer', { valueAsNumber: true })} />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-foreground block mb-1">End Odometer (KM)</label>
-                <Input type="number" {...register('end_odometer', { valueAsNumber: true })} />
-              </div>
+              {(trucks.find(t => t.id === watch('truck_id'))?.has_odometer ?? trip.truck?.has_odometer) !== false && (
+                <>
+                  <div>
+                    <label className="text-xs font-semibold text-foreground block mb-1">Start Odometer (KM) *</label>
+                    <Input type="number" {...register('start_odometer', { valueAsNumber: true })} />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-foreground block mb-1">End Odometer (KM)</label>
+                    <Input type="number" {...register('end_odometer', { valueAsNumber: true })} />
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Operational Notes */}

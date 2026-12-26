@@ -13,16 +13,13 @@ export function MobileBottomNav() {
 
   const links = isDriver
     ? [
-        { label: 'My Trips', href: '/driver', icon: Receipt },
-        { label: 'All Trips', href: '/trips', icon: MapPin },
-        { label: 'Trucks', href: '/trucks', icon: Truck },
+        { label: 'My Trips', href: '/trips', icon: MapPin },
         { label: 'Settings', href: '/settings', icon: Menu },
       ]
     : [
         { label: 'Dashboard', href: '/', icon: LayoutDashboard },
         { label: 'Trips', href: '/trips', icon: MapPin },
         { label: 'Trucks', href: '/trucks', icon: Truck },
-        { label: 'Driver View', href: '/driver', icon: Receipt },
         { label: 'More', href: '/settings', icon: Menu },
       ];
 

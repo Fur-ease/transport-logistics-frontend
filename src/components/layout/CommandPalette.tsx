@@ -12,7 +12,6 @@ import {
   BarChart3,
   Settings,
   PlusCircle,
-  Receipt,
   Search,
 } from 'lucide-react';
 import { Dialog, DialogContent } from '@/components/ui/Dialog';
@@ -105,13 +104,6 @@ export function CommandPalette() {
                 <span>Operational Reports</span>
               </Command.Item>
               <Command.Item
-                onSelect={() => runCommand(() => router.push('/driver'))}
-                className="flex items-center gap-2 px-2 py-2 text-sm rounded-lg hover:bg-muted cursor-pointer text-foreground"
-              >
-                <Receipt className="h-4 w-4 text-accent" />
-                <span>Driver Mobile View</span>
-              </Command.Item>
-              <Command.Item
                 onSelect={() => runCommand(() => router.push('/settings'))}
                 className="flex items-center gap-2 px-2 py-2 text-sm rounded-lg hover:bg-muted cursor-pointer text-foreground"
               >
@@ -127,13 +119,6 @@ export function CommandPalette() {
               >
                 <PlusCircle className="h-4 w-4 text-accent" />
                 <span>Create New Trip</span>
-              </Command.Item>
-              <Command.Item
-                onSelect={() => runCommand(() => router.push('/driver'))}
-                className="flex items-center gap-2 px-2 py-2 text-sm rounded-lg hover:bg-muted cursor-pointer text-foreground"
-              >
-                <Receipt className="h-4 w-4 text-accent" />
-                <span>Submit Trip Expense</span>
               </Command.Item>
             </Command.Group>
           </Command.List>

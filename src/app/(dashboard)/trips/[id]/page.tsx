@@ -173,11 +173,13 @@ export default function TripDetailPage() {
   // Status transition state (Mark delivered modal)
   const [deliveredModalOpen, setDeliveredModalOpen] = useState(false);
   const [endOdometer, setEndOdometer] = useState<number | ''>('');
+  const [pendingStatus, setPendingStatus] = useState<Trip['status'] | null>(null);
 
   // Invoice panel state
   const [invoiceDetailsOpen, setInvoiceDetailsOpen] = useState(false);
   const [invoiceEditOpen, setInvoiceEditOpen] = useState(false);
   const [invoicePaymentOpen, setInvoicePaymentOpen] = useState(false);
+  const [confirmInvoiceOpen, setConfirmInvoiceOpen] = useState(false);
   const [invoiceForm, setInvoiceForm] = useState({ amount: '', due_date: '', notes: '' });
   const [paymentForm, setPaymentForm] = useState({
     amount: '',
@@ -468,6 +470,7 @@ export default function TripDetailPage() {
       await syncFinancialState(queryClient);
       toast.success(res?.message || 'Trip status updated');
       setDeliveredModalOpen(false);
+      setPendingStatus(null);
     },
     onError: (err: Error) => {
       toast.error(err.message || 'Status transition failed');
@@ -684,7 +687,7 @@ export default function TripDetailPage() {
             {canManageTrips && trip.status === 'planned' && (
               <Button
                 size="sm"
-                onClick={() => tripStatusMutation.mutate({ status: 'in_transit' })}
+                onClick={() => setPendingStatus('in_transit')}
                 disabled={tripStatusMutation.isPending}
               >
                 Dispatch / Start Trip
@@ -695,7 +698,8 @@ export default function TripDetailPage() {
               <Button
                 size="sm"
                 onClick={() => {
-                  setEndOdometer(trip.truck?.odometer_km || trip.start_odometer);
+                  setEndOdometer(trip.truck?.odometer_km || trip.start_odometer || '');
+                  setPendingStatus('delivered');
                   setDeliveredModalOpen(true);
                 }}
               >
@@ -706,7 +710,7 @@ export default function TripDetailPage() {
             {canBill && ['delivered', 'invoiced'].includes(trip.status) && !trip.invoice && (
               <Button
                 size="sm"
-                onClick={() => createInvoiceMutation.mutate()}
+                onClick={() => setConfirmInvoiceOpen(true)}
                 disabled={createInvoiceMutation.isPending}
               >
                 <FileText className="mr-1.5 h-4 w-4" />
@@ -793,7 +797,21 @@ export default function TripDetailPage() {
 
       {/* Stepper tracking Trip Lifecycle */}
       <Card className="p-3 sm:p-4 bg-card">
-        <TripStepper currentStatus={trip.status} />
+        <TripStepper
+          currentStatus={trip.status}
+          canAdvance={canManageTrips && !['paid', 'delivered_and_cleared', 'cancelled'].includes(trip.status)}
+          onStepClick={(status) => {
+            if (status === 'in_transit') setPendingStatus('in_transit');
+            if (status === 'delivered') {
+              setEndOdometer(trip.truck?.odometer_km || trip.start_odometer || '');
+              setPendingStatus('delivered');
+              setDeliveredModalOpen(true);
+            }
+            if ((status === 'invoiced' || status === 'paid') && canBill && !trip.invoice && ['delivered', 'invoiced'].includes(trip.status)) {
+              setConfirmInvoiceOpen(true);
+            }
+          }}
+        />
       </Card>
 
       {/* Tab bar + Quick Document Summary Strip */}
@@ -905,10 +923,10 @@ export default function TripDetailPage() {
                   <div className="p-2.5 sm:p-3 rounded-lg bg-secondary/50 border border-border min-w-0">
                     <span className="text-muted-foreground block text-[11px] mb-1">Distance Logged</span>
                     <p className="font-mono font-bold text-xs sm:text-sm text-foreground tabular-nums">
-                      {formatKm(trip.total_distance_km)}
+                      {trip.truck?.has_odometer === false ? 'N/A' : formatKm(trip.total_distance_km)}
                     </p>
                     <p className="text-muted-foreground mt-0.5 font-mono text-[10px] sm:text-[11px] truncate">
-                      {trip.start_odometer} to {trip.end_odometer ?? '...'}
+                      {trip.truck?.has_odometer === false ? 'Odometer not tracked for this truck' : `${trip.start_odometer ?? '...'} to ${trip.end_odometer ?? '...'}`}
                     </p>
                   </div>
 
@@ -1649,7 +1667,7 @@ export default function TripDetailPage() {
                     {['delivered', 'invoiced'].includes(trip.status) && (
                       <Button
                         size="sm"
-                        onClick={() => createInvoiceMutation.mutate()}
+                        onClick={() => setConfirmInvoiceOpen(true)}
                         disabled={createInvoiceMutation.isPending}
                       >
                         <FileText className="h-3.5 w-3.5 mr-1.5" />
@@ -2389,15 +2407,17 @@ export default function TripDetailPage() {
                       </div>
                     </div>
                     {row.category === 'fuel' && (
-                      <div className="grid grid-cols-2 gap-3 p-3 rounded-lg bg-secondary/50 border border-border">
+                      <div className={`grid ${trip.truck?.has_odometer === false ? 'grid-cols-1' : 'grid-cols-2'} gap-3 p-3 rounded-lg bg-secondary/50 border border-border`}>
                         <div>
                           <label className="text-xs font-semibold text-foreground block mb-1">Litres Filled (Optional)</label>
                           <Input type="number" step="0.1" placeholder="e.g. 150" value={row.litres} onChange={(e) => updateBulkRow(idx, { litres: e.target.value })} />
                         </div>
-                        <div>
-                          <label className="text-xs font-semibold text-foreground block mb-1">Odometer at Pump (Optional)</label>
-                          <Input type="number" placeholder="KM reading" value={row.odometer_at_fill} onChange={(e) => updateBulkRow(idx, { odometer_at_fill: e.target.value })} />
-                        </div>
+                        {trip.truck?.has_odometer !== false && (
+                          <div>
+                            <label className="text-xs font-semibold text-foreground block mb-1">Odometer at Pump (Optional)</label>
+                            <Input type="number" placeholder="KM reading" value={row.odometer_at_fill} onChange={(e) => updateBulkRow(idx, { odometer_at_fill: e.target.value })} />
+                          </div>
+                        )}
                       </div>
                     )}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2499,47 +2519,54 @@ export default function TripDetailPage() {
       </Dialog>
 
       {/* Mark Delivered Modal */}
-      <Dialog open={deliveredModalOpen} onOpenChange={setDeliveredModalOpen}>
+      <Dialog open={deliveredModalOpen} onOpenChange={(open) => { setDeliveredModalOpen(open); if (!open) setPendingStatus(null); }}>
         <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Confirm Trip Delivery</DialogTitle>
             <DialogDescription>
-              Record the closing odometer reading to finalize distance and return truck to available status.
+              {trip.truck?.has_odometer === false
+                ? 'Confirm delivery for this truck (odometer not tracked).'
+                : 'Record the closing odometer reading to finalize distance and return truck to available status.'}
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4 py-2">
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
-                Closing Odometer (KM)
-              </label>
-              <Input
-                type="number"
-                value={endOdometer}
-                onChange={(e) => setEndOdometer(e.target.value ? Number(e.target.value) : '')}
-                placeholder={`Must be >= start odometer (${trip.start_odometer})`}
-              />
-              <p className="text-[11px] text-muted-foreground mt-1">
-                Starting odometer was {formatKm(trip.start_odometer)}.
-              </p>
+          {trip.truck?.has_odometer !== false && (
+            <div className="space-y-4 py-2">
+              <div>
+                <label className="text-xs font-semibold text-foreground block mb-1">
+                  Closing Odometer (KM)
+                </label>
+                <Input
+                  type="number"
+                  value={endOdometer}
+                  onChange={(e) => setEndOdometer(e.target.value ? Number(e.target.value) : '')}
+                  placeholder={`Must be >= start odometer (${trip.start_odometer})`}
+                />
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  Starting odometer was {formatKm(trip.start_odometer ?? 0)}.
+                </p>
+              </div>
             </div>
-          </div>
+          )}
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDeliveredModalOpen(false)}>
-              Cancel
+            <Button variant="outline" onClick={() => { setDeliveredModalOpen(false); setPendingStatus(null); }}>
+              No
             </Button>
             <Button
-              disabled={!endOdometer || Number(endOdometer) < trip.start_odometer || tripStatusMutation.isPending}
+              disabled={(trip.truck?.has_odometer !== false && (!endOdometer || Number(endOdometer) < (trip.start_odometer ?? 0))) || tripStatusMutation.isPending}
               onClick={() => {
-                tripStatusMutation.mutate({
+                const payload: any = {
                   status: 'delivered',
-                  end_odometer: Number(endOdometer),
                   end_date: new Date().toISOString().split('T')[0],
-                });
+                };
+                if (trip.truck?.has_odometer !== false) payload.end_odometer = Number(endOdometer);
+                setDeliveredModalOpen(false);
+                setPendingStatus(null);
+                tripStatusMutation.mutate(payload);
               }}
             >
-              {tripStatusMutation.isPending ? 'Saving...' : 'Mark as Delivered'}
+              {tripStatusMutation.isPending ? 'Saving...' : 'Yes, mark as delivered'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -2843,6 +2870,33 @@ export default function TripDetailPage() {
         onOpenChange={(open) => {
           if (!open) setAdjustingAdvance(null);
         }}
+      />
+
+      <ConfirmDialog
+        open={pendingStatus === 'in_transit'}
+        onOpenChange={(open) => { if (!open) setPendingStatus(null); }}
+        title="Dispatch trip?"
+        description={`Mark ${trip.reference} as in transit?`}
+        confirmLabel="Yes, dispatch"
+        cancelLabel="No"
+        onConfirm={() => {
+          setPendingStatus(null);
+          tripStatusMutation.mutate({ status: 'in_transit' });
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmInvoiceOpen}
+        onOpenChange={setConfirmInvoiceOpen}
+        title="Issue invoice?"
+        description={`Generate an invoice for ${trip.reference}?`}
+        confirmLabel="Yes, issue invoice"
+        cancelLabel="No"
+        onConfirm={() => {
+          setConfirmInvoiceOpen(false);
+          createInvoiceMutation.mutate();
+        }}
+        isLoading={createInvoiceMutation.isPending}
       />
     </div>
   );

@@ -106,7 +106,8 @@ export interface Truck {
   year: number;
   type: string;
   capacity_tons: number;
-  odometer_km: number;
+  has_odometer?: boolean;
+  odometer_km?: number | null;
   status: TruckStatus;
   version?: number;
   total_trips?: number;

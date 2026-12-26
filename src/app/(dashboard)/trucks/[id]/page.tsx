@@ -338,7 +338,7 @@ export default function TruckDetailPage() {
     <div className="space-y-6">
       <PageHeader
         title={`${truck.reg_number} - ${truck.make} ${truck.model}`}
-        description={`${truck.type} | ${truck.year} | Capacity: ${truck.capacity_tons} Tons | Odometer: ${formatKm(truck.odometer_km)}`}
+        description={`${truck.type} | ${truck.year} | Capacity: ${truck.capacity_tons} Tons${truck.has_odometer === false ? '' : ` | Odometer: ${formatKm(truck.odometer_km ?? 0)}`}`}
         backHref="/trucks"
         backLabel="Back to fleet"
         breadcrumbs={[
@@ -502,7 +502,7 @@ export default function TruckDetailPage() {
                 </div>
                 <div className="flex justify-between py-1.5 border-b border-border/50">
                   <span className="text-muted-foreground">Current Odometer</span>
-                  <span className="font-mono font-semibold text-foreground">{formatKm(truck.odometer_km)}</span>
+                  <span className="font-mono font-semibold text-foreground">{truck.has_odometer === false ? 'N/A' : formatKm(truck.odometer_km ?? 0)}</span>
                 </div>
                 <div className="flex justify-between py-1.5 border-b border-border/50">
                   <span className="text-muted-foreground">Total Lifetime Trips</span>
@@ -564,7 +564,7 @@ export default function TruckDetailPage() {
                     <p>
                       Odometer:{' '}
                       <span className="font-mono text-foreground">
-                        {formatKm(truck.current_assignment.odometer_at_couple ?? 0)}
+                        {truck.has_odometer === false ? 'N/A' : formatKm(truck.current_assignment.odometer_at_couple ?? 0)}
                       </span>
                     </p>
                     {truck.current_assignment.couple_notes && (
@@ -1095,8 +1095,7 @@ export default function TruckDetailPage() {
                         <div className="col-span-2">
                           <span className="text-muted-foreground">Odometer: </span>
                           <span className="font-mono text-foreground">
-                            {formatKm(assignment.odometer_at_couple ?? 0)}
-                            {assignment.odometer_at_uncouple ? ` → ${formatKm(assignment.odometer_at_uncouple)}` : ''}
+                            {truck.has_odometer === false ? 'N/A' : `${formatKm(assignment.odometer_at_couple ?? 0)}${assignment.odometer_at_uncouple ? ` → ${formatKm(assignment.odometer_at_uncouple)}` : ''}`}
                           </span>
                         </div>
                       </div>
@@ -1160,10 +1159,7 @@ export default function TruckDetailPage() {
                             {assignment.uncoupled_at ? formatDate(assignment.uncoupled_at) : '—'}
                           </td>
                           <td className="py-3 px-4 text-right font-mono text-xs tabular-nums text-foreground">
-                            {formatKm(assignment.odometer_at_couple ?? 0)}
-                            {assignment.odometer_at_uncouple
-                              ? ` → ${formatKm(assignment.odometer_at_uncouple)}`
-                              : ''}
+                            {truck.has_odometer === false ? 'N/A' : `${formatKm(assignment.odometer_at_couple ?? 0)}${assignment.odometer_at_uncouple ? ` → ${formatKm(assignment.odometer_at_uncouple)}` : ''}`}
                           </td>
                           <td className="py-3 px-4 text-xs text-muted-foreground max-w-xs truncate">
                             {assignment.uncouple_reason || assignment.couple_notes || '—'}

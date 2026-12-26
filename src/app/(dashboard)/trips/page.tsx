@@ -75,7 +75,7 @@ const tripSchema = z.object({
   agreed_rate: z.number().min(1, 'Agreed revenue rate required in KES'),
   start_date: z.string().min(1, 'Start date required'),
   end_date: z.string().optional(),
-  start_odometer: z.number().min(0, 'Starting odometer required'),
+  start_odometer: z.number().min(0, 'Starting odometer required').optional().nullable(),
   notes: z.string().optional(),
 });
 
@@ -125,6 +125,7 @@ export default function TripsPage() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editTrip, setEditTrip] = useState<Trip | null>(null);
   const [tripToDelete, setTripToDelete] = useState<Trip | null>(null);
+  const [tripToDispatch, setTripToDispatch] = useState<Trip | null>(null);
   const [previewFile, setPreviewFile] = useState<TripDocumentFile | null>(null);
   const [previewTitle, setPreviewTitle] = useState<string | undefined>(undefined);
 
@@ -342,6 +343,10 @@ export default function TripsPage() {
       toast.error(selectedTruckOption.reason || 'Selected truck is not available for these dates.');
       return;
     }
+    if (selectedTruck?.has_odometer !== false && (formData.start_odometer === undefined || formData.start_odometer === null || Number.isNaN(formData.start_odometer as any))) {
+      toast.error('Starting odometer is required for this truck.');
+      return;
+    }
     try {
       const documents: any[] = [];
 
@@ -369,6 +374,9 @@ export default function TripsPage() {
       }
       createMutation.mutate({
         ...formData,
+        origin: formData.origin.trim().toUpperCase(),
+        destination: formData.destination.trim().toUpperCase(),
+        start_odometer: selectedTruck?.has_odometer === false ? null : formData.start_odometer,
         is_container_trip: isContainerTrip,
         expected_container_count: isContainerTrip ? expectedContainers : 1,
         documents: documents.length > 0 ? documents : undefined,
@@ -428,7 +436,7 @@ export default function TripsPage() {
           </DropdownMenuItem>
         )}
         {canManage && trip.status === 'planned' && (
-          <DropdownMenuItem onClick={() => dispatchMutation.mutate(trip)} className="gap-2">
+          <DropdownMenuItem onClick={() => setTripToDispatch(trip)} className="gap-2">
             <PlayCircle className="h-3.5 w-3.5" />
             Mark in transit
           </DropdownMenuItem>
@@ -471,8 +479,8 @@ export default function TripsPage() {
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-60" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-success" />
           </span>
-          Live dispatch data · auto-refresh every 30s
-          {dataUpdatedAt ? ` · updated ${new Date(dataUpdatedAt).toLocaleTimeString()}` : ''}
+          Live dispatch data Â· auto-refresh every 30s
+          {dataUpdatedAt ? ` Â· updated ${new Date(dataUpdatedAt).toLocaleTimeString()}` : ''}
         </span>
         <Button
           variant="ghost"
@@ -685,9 +693,9 @@ export default function TripsPage() {
                 </div>
 
                 <div>
-                  <p className="font-semibold text-sm text-foreground">{trip.origin} → {trip.destination}</p>
+                  <p className="font-semibold text-sm text-foreground">{trip.origin?.toUpperCase()} → {trip.destination?.toUpperCase()}</p>
                   <p className="text-xs text-muted-foreground">
-                    {formatDate(trip.start_date)} {trip.end_date ? `to ${formatDate(trip.end_date)}` : '• Ongoing'}
+                    {formatDate(trip.start_date)} {trip.end_date ? `to ${formatDate(trip.end_date)}` : 'â€¢ Ongoing'}
                   </p>
                 </div>
 
@@ -703,7 +711,7 @@ export default function TripsPage() {
                   </div>
                   <div>
                     <span className="text-muted-foreground block text-[11px]">Driver</span>
-                    <span className="font-medium text-foreground">{trip.driver?.name || '—'}</span>
+                    <span className="font-medium text-foreground">{trip.driver?.name || 'â€”'}</span>
                   </div>
                   <div className="col-span-2">
                     <span className="text-muted-foreground block text-[11px]">Customer & Cargo</span>
@@ -725,7 +733,7 @@ export default function TripsPage() {
                           key={d.id}
                           type="button"
                           onClick={() => {
-                            setPreviewTitle(`${trip.reference} · ${d.document_number}`);
+                            setPreviewTitle(`${trip.reference} Â· ${d.document_number}`);
                             setPreviewFile(firstFile);
                           }}
                           className="inline-flex items-center gap-1 font-mono px-2 py-0.5 rounded bg-primary/10 text-primary hover:bg-primary/20 text-[10px] transition-colors"
@@ -801,21 +809,14 @@ export default function TripsPage() {
                 {trips.map((trip) => (
                   <tr key={trip.id} className="hover:bg-muted/40 transition-colors">
                     <td className="py-3.5 px-4 font-mono font-bold text-primary">
-                      <div className="flex items-center gap-1.5">
-                        <Link href={`/trips/${trip.id}`} className="hover:underline">
-                          {trip.reference}
-                        </Link>
-                        {(trip.version ?? 1) > 1 && (
-                          <span className="text-[10px] font-normal px-1.5 py-0.2 rounded bg-primary/10 text-primary border border-primary/20" title={`Version ${trip.version} (Edited)`}>
-                            v{trip.version}
-                          </span>
-                        )}
-                      </div>
+                      <Link href={`/trips/${trip.id}`} className="hover:underline uppercase">
+                        {trip.reference}
+                      </Link>
                     </td>
                     <td className="py-3.5 px-4">
-                      <p className="font-semibold text-foreground">{trip.origin} → {trip.destination}</p>
+                      <p className="font-semibold text-foreground">{trip.origin?.toUpperCase()} → {trip.destination?.toUpperCase()}</p>
                       <p className="text-xs text-muted-foreground whitespace-nowrap">
-                        {formatDate(trip.start_date)} {trip.end_date ? `to ${formatDate(trip.end_date)}` : '• Ongoing'}
+                        {formatDate(trip.start_date)} {trip.end_date ? `to ${formatDate(trip.end_date)}` : 'â€¢ Ongoing'}
                       </p>
                     </td>
                     <td className="py-3.5 px-4">
@@ -842,7 +843,7 @@ export default function TripsPage() {
                                 key={d.id}
                                 type="button"
                                 onClick={() => {
-                                  setPreviewTitle(`${trip.reference} · ${d.document_number}`);
+                                  setPreviewTitle(`${trip.reference} Â· ${d.document_number}`);
                                   setPreviewFile(firstFile);
                                 }}
                                 className="inline-flex items-center gap-1 font-mono px-1.5 py-0.5 rounded bg-primary/10 text-primary hover:bg-primary/20 text-[10px] w-fit transition-colors"
@@ -909,7 +910,7 @@ export default function TripsPage() {
       {data && data.total > 0 && (
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-1">
           <p className="text-xs text-muted-foreground">
-            Showing <span className="font-semibold text-foreground">{data.from ?? 0}</span>–
+            Showing <span className="font-semibold text-foreground">{data.from ?? 0}</span>â€“
             <span className="font-semibold text-foreground">{data.to ?? 0}</span> of{' '}
             <span className="font-semibold text-foreground">{totalTrips}</span> trips
           </p>
@@ -1073,14 +1074,14 @@ export default function TripsPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold text-foreground block mb-1">Origin City/Depot</label>
-                <Input placeholder="e.g. Mombasa Port" {...register('origin')} />
+                <Input placeholder="e.g. MOMBASA PORT" {...register('origin')} onChange={(e) => { e.target.value = e.target.value.toUpperCase(); register('origin').onChange(e); }} />
                 {errors.origin && (
                   <p className="text-[11px] text-destructive mt-1">{errors.origin.message}</p>
                 )}
               </div>
               <div>
                 <label className="text-xs font-semibold text-foreground block mb-1">Destination</label>
-                <Input placeholder="e.g. Nairobi ICD" {...register('destination')} />
+                <Input placeholder="e.g. NAIROBI ICD" {...register('destination')} onChange={(e) => { e.target.value = e.target.value.toUpperCase(); register('destination').onChange(e); }} />
                 {errors.destination && (
                   <p className="text-[11px] text-destructive mt-1">{errors.destination.message}</p>
                 )}
@@ -1116,15 +1117,17 @@ export default function TripsPage() {
                   <p className="text-[11px] text-destructive mt-1">{errors.agreed_rate.message}</p>
                 )}
               </div>
-              <div>
-                <label className="text-xs font-semibold text-foreground block mb-1">
-                  Start Odometer (KM)
-                </label>
-                <Input type="number" {...register('start_odometer', { valueAsNumber: true })} />
-                {errors.start_odometer && (
-                  <p className="text-[11px] text-destructive mt-1">{errors.start_odometer.message}</p>
-                )}
-              </div>
+              {selectedTruck?.has_odometer !== false && (
+                <div>
+                  <label className="text-xs font-semibold text-foreground block mb-1">
+                    Start Odometer (KM)
+                  </label>
+                  <Input type="number" {...register('start_odometer', { valueAsNumber: true })} />
+                  {errors.start_odometer && (
+                    <p className="text-[11px] text-destructive mt-1">{errors.start_odometer.message}</p>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Dates */}
@@ -1211,7 +1214,7 @@ export default function TripsPage() {
                         <label className="text-[11px] font-medium text-foreground">Container Number</label>
                         {isoStatus?.isValid && (
                           <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-success/15 text-success">
-                            ISO 6346 âœ“
+                            ISO 6346 Ã¢Å“â€œ
                           </span>
                         )}
                       </div>
@@ -1224,7 +1227,7 @@ export default function TripsPage() {
                       />
                       {isoStatus && !isoStatus.isValid && isoStatus.expectedCheckDigit !== undefined && (
                         <p className="mt-1 text-[11px] text-muted-foreground">
-                          Note: ISO 6346 check digit would be {isoStatus.expectedCheckDigit} (optional — you can still save as entered).
+                          Note: ISO 6346 check digit would be {isoStatus.expectedCheckDigit} (optional â€” you can still save as entered).
                         </p>
                       )}
                     </div>
@@ -1336,6 +1339,20 @@ export default function TripsPage() {
         onClose={() => {
           setPreviewFile(null);
           setPreviewTitle(undefined);
+        }}
+      />
+
+      <ConfirmDialog
+        open={!!tripToDispatch}
+        onOpenChange={(open) => { if (!open) setTripToDispatch(null); }}
+        title="Mark trip as in transit?"
+        description={tripToDispatch ? `Dispatch ${tripToDispatch.reference} and mark it as in transit?` : 'Dispatch this trip and mark it as in transit?'}
+        confirmLabel="Yes, mark in transit"
+        cancelLabel="No"
+        onConfirm={() => {
+          const t = tripToDispatch;
+          setTripToDispatch(null);
+          if (t) dispatchMutation.mutate(t);
         }}
       />
     </div>

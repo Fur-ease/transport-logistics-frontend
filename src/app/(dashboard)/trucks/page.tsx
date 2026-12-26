@@ -59,16 +59,21 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { Truck } from '@/types';
 
 const truckSchema = z.object({
-  reg_number: z.string().min(4, 'Enter a valid Kenya plate number (e.g. KDA 482B)'),
-  make: z.string().min(2, 'Make is required (e.g. Scania)'),
-  model: z.string().min(2, 'Model is required (e.g. R500)'),
+  reg_number: z.string().min(3, 'Plate number is required'),
+  make: z.string().min(2, 'Make is required'),
+  model: z.string().min(1, 'Model is required'),
   year: z.number().min(1990).max(new Date().getFullYear() + 1),
   type: z.string().min(2, 'Truck type is required'),
-  capacity_tons: z.number().min(0.5, 'Enter valid capacity in tons'),
-  odometer_km: z.number().min(0, 'Enter valid odometer reading'),
+  capacity_tons: z.number().min(1, 'Capacity required'),
+  has_odometer: z.boolean(),
+  odometer_km: z.number().min(0, 'Enter valid odometer reading').optional().nullable(),
   status: z.enum(['available', 'on_trip', 'maintenance', 'inactive']),
   insurance_expiry: z.string().optional(),
   insurance_number: z.string().optional(),
+}).superRefine((v, ctx) => {
+  if (v.has_odometer && (v.odometer_km === undefined || v.odometer_km === null || Number.isNaN(v.odometer_km))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['odometer_km'], message: 'Enter valid odometer reading' });
+  }
 });
 
 type TruckFormData = z.infer<typeof truckSchema>;
@@ -99,6 +104,7 @@ const emptyTruckForm = {
   year: undefined as unknown as number,
   type: 'Prime Mover',
   capacity_tons: undefined as unknown as number,
+  has_odometer: true,
   odometer_km: undefined as unknown as number,
   status: 'available' as TruckFormData['status'],
   insurance_expiry: '',
@@ -208,11 +214,14 @@ export default function TrucksPage() {
     register,
     handleSubmit,
     reset,
+    watch,
+    setValue,
     formState: { errors },
   } = useForm<TruckFormData>({
     resolver: zodResolver(truckSchema),
     defaultValues: emptyTruckForm,
   });
+  const hasOdometer = watch('has_odometer');
 
   const invalidateFleet = async () => {
     await syncFinancialState(queryClient);
@@ -292,7 +301,8 @@ export default function TrucksPage() {
       year: Number(truck.year),
       type: truck.type,
       capacity_tons: Number(truck.capacity_tons),
-      odometer_km: Number(truck.odometer_km),
+      has_odometer: truck.has_odometer ?? (truck.odometer_km !== null && truck.odometer_km !== undefined),
+      odometer_km: truck.odometer_km === null || truck.odometer_km === undefined ? (undefined as unknown as number) : Number(truck.odometer_km),
       status: truck.status,
       insurance_expiry: insuranceExpiry,
       insurance_number: insuranceNumber,
@@ -302,11 +312,15 @@ export default function TrucksPage() {
 
   const onSubmit = async (formData: TruckFormData) => {
     const { insurance_expiry, insurance_number, ...truckPayload } = formData;
+    const payload = {
+      ...truckPayload,
+      odometer_km: truckPayload.has_odometer ? truckPayload.odometer_km : null,
+    };
     setIsSaving(true);
     try {
       if (editingTruck) {
         await api.put(`/trucks/${editingTruck.id}`, {
-          ...truckPayload,
+          ...payload,
           version: editingTruck.version ?? 1,
         });
         const insuranceChanged =
@@ -321,7 +335,7 @@ export default function TrucksPage() {
           });
         }
       } else {
-        const res = await api.post<{ data: Truck }>('/trucks', truckPayload);
+        const res = await api.post<{ data: Truck }>('/trucks', payload);
         const newId = (res as any)?.data?.id;
         if (insurance_expiry && newId) {
           await api.post('/compliance', {
@@ -707,7 +721,7 @@ export default function TrucksPage() {
                       </div>
                       <div>
                         <span className="text-[10px] uppercase font-semibold text-muted-foreground block">Odometer</span>
-                        <span className="font-mono font-medium text-foreground">{formatKm(truck.odometer_km)}</span>
+                        <span className="font-mono font-medium text-foreground">{truck.has_odometer === false ? 'N/A' : formatKm(truck.odometer_km ?? 0)}</span>
                       </div>
                     </div>
 
@@ -827,7 +841,7 @@ export default function TrucksPage() {
                           )}
                         </td>
                         <td className="py-3.5 px-4 text-right font-mono text-xs tabular-nums text-foreground">
-                          {formatKm(truck.odometer_km)}
+                          {truck.has_odometer === false ? 'N/A' : formatKm(truck.odometer_km ?? 0)}
                         </td>
                         <td className="py-3.5 px-4 text-center">
                           <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-primary/10 text-primary border border-primary/20 tabular-nums">
@@ -875,7 +889,7 @@ export default function TrucksPage() {
                       </div>
                       <div>
                         <span className="text-muted-foreground block text-[11px]">Odometer</span>
-                        <span className="font-mono font-medium text-foreground">{formatKm(truck.odometer_km)}</span>
+                        <span className="font-mono font-medium text-foreground">{truck.has_odometer === false ? 'N/A' : formatKm(truck.odometer_km ?? 0)}</span>
                       </div>
                     </div>
 
@@ -1096,13 +1110,31 @@ export default function TrucksPage() {
                     )}
                   </div>
                   <div>
+                    <label className="text-xs font-semibold text-foreground block mb-1">Has Odometer?</label>
+                    <select
+                      value={hasOdometer ? 'yes' : 'no'}
+                      onChange={(e) => {
+                        const yes = e.target.value === 'yes';
+                        setValue('has_odometer', yes, { shouldValidate: true });
+                        if (!yes) setValue('odometer_km', undefined as unknown as number, { shouldValidate: true });
+                      }}
+                      className="w-full h-10 px-3 rounded-lg border border-input bg-card text-sm text-foreground shadow-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                    >
+                      <option value="yes">Yes</option>
+                      <option value="no">No</option>
+                    </select>
+                  </div>
+                </div>
+
+                {hasOdometer && (
+                  <div>
                     <label className="text-xs font-semibold text-foreground block mb-1">Current Odometer (KM)</label>
                     <Input type="number" {...register('odometer_km', { valueAsNumber: true })} />
                     {errors.odometer_km && (
                       <p className="text-[11px] text-destructive mt-1">{errors.odometer_km.message}</p>
                     )}
                   </div>
-                </div>
+                )}
 
                 <div>
                   <label className="text-xs font-semibold text-foreground block mb-1">Status</label>
