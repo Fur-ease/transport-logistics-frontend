@@ -68,6 +68,8 @@ const truckSchema = z.object({
   has_odometer: z.boolean(),
   odometer_km: z.number().min(0, 'Enter valid odometer reading').optional().nullable(),
   status: z.enum(['available', 'on_trip', 'maintenance', 'inactive']),
+  port_pass_no: z.string().max(100).optional(),
+  port_pass_expiry: z.string().optional(),
   insurance_expiry: z.string().optional(),
   insurance_number: z.string().optional(),
 }).superRefine((v, ctx) => {
@@ -107,6 +109,8 @@ const emptyTruckForm = {
   has_odometer: true,
   odometer_km: undefined as unknown as number,
   status: 'available' as TruckFormData['status'],
+  port_pass_no: '',
+  port_pass_expiry: '',
   insurance_expiry: '',
   insurance_number: '',
 };
@@ -129,6 +133,7 @@ export default function TrucksPage() {
   const [typeFilter, setTypeFilter] = useState('all');
   const [couplingFilter, setCouplingFilter] = useState('all');
   const [insuranceFilter, setInsuranceFilter] = useState('all');
+  const [portPassFilter, setPortPassFilter] = useState('all');
   const [sort, setSort] = useState('reg_number');
   const [direction, setDirection] = useState<'asc' | 'desc'>('asc');
   const [searchInput, setSearchInput] = useState('');
@@ -156,6 +161,7 @@ export default function TrucksPage() {
         type: typeFilter !== 'all' ? typeFilter : undefined,
         coupled: couplingFilter !== 'all' ? couplingFilter : undefined,
         insurance_alert: insuranceFilter !== 'all' ? insuranceFilter : undefined,
+        port_pass_alert: portPassFilter !== 'all' ? portPassFilter : undefined,
         search: search.trim() || undefined,
       });
       toast.success('Trucks exported to Excel (.xlsx)');
@@ -176,7 +182,7 @@ export default function TrucksPage() {
 
   React.useEffect(() => {
     setPage(1);
-  }, [statusFilter, typeFilter, couplingFilter, insuranceFilter, sort, direction, perPage]);
+  }, [statusFilter, typeFilter, couplingFilter, insuranceFilter, portPassFilter, sort, direction, perPage]);
 
   const { data, isLoading, isFetching, refetch, dataUpdatedAt } = useQuery<TruckListResponse>({
     queryKey: [
@@ -185,6 +191,7 @@ export default function TrucksPage() {
       typeFilter,
       couplingFilter,
       insuranceFilter,
+      portPassFilter,
       sort,
       direction,
       search,
@@ -198,6 +205,7 @@ export default function TrucksPage() {
         type: typeFilter || undefined,
         coupled: couplingFilter || undefined,
         insurance_alert: insuranceFilter || undefined,
+        port_pass_alert: portPassFilter || undefined,
         sort,
         direction,
         page,
@@ -304,6 +312,8 @@ export default function TrucksPage() {
       has_odometer: truck.has_odometer ?? (truck.odometer_km !== null && truck.odometer_km !== undefined),
       odometer_km: truck.odometer_km === null || truck.odometer_km === undefined ? (undefined as unknown as number) : Number(truck.odometer_km),
       status: truck.status,
+      port_pass_no: truck.port_pass_no || '',
+      port_pass_expiry: truck.port_pass_expiry ? String(truck.port_pass_expiry).slice(0, 10) : '',
       insurance_expiry: insuranceExpiry,
       insurance_number: insuranceNumber,
     });
@@ -311,10 +321,12 @@ export default function TrucksPage() {
   };
 
   const onSubmit = async (formData: TruckFormData) => {
-    const { insurance_expiry, insurance_number, ...truckPayload } = formData;
+    const { insurance_expiry, insurance_number, port_pass_no, port_pass_expiry, ...truckPayload } = formData;
     const payload = {
       ...truckPayload,
       odometer_km: truckPayload.has_odometer ? truckPayload.odometer_km : null,
+      port_pass_no: port_pass_no?.trim() || null,
+      port_pass_expiry: port_pass_expiry || null,
     };
     setIsSaving(true);
     try {
@@ -358,13 +370,14 @@ export default function TrucksPage() {
     }
   };
   const hasActiveFilters =
-    statusFilter !== 'all' || typeFilter !== 'all' || couplingFilter !== 'all' || insuranceFilter !== 'all' || search.length > 0;
+    statusFilter !== 'all' || typeFilter !== 'all' || couplingFilter !== 'all' || insuranceFilter !== 'all' || portPassFilter !== 'all' || search.length > 0;
 
   const resetFilters = () => {
     setStatusFilter('all');
     setTypeFilter('all');
     setCouplingFilter('all');
     setInsuranceFilter('all');
+    setPortPassFilter('all');
     setSearchInput('');
     setSearch('');
     setPage(1);
@@ -607,6 +620,22 @@ export default function TrucksPage() {
                 </div>
                 <div>
                   <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
+                    Port Pass
+                  </label>
+                  <select
+                    value={portPassFilter}
+                    onChange={(e) => setPortPassFilter(e.target.value)}
+                    className="w-full h-9 px-2.5 rounded-lg border border-input bg-card text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                  >
+                    <option value="all">All port passes</option>
+                    <option value="alert">Expired / Due (&le;30d)</option>
+                    <option value="expired">Expired only</option>
+                    <option value="expiring">Due within 30 days</option>
+                    <option value="valid">Valid (&gt;30 days)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
                     Sort By
                   </label>
                   <select
@@ -615,6 +644,7 @@ export default function TrucksPage() {
                     className="w-full h-9 px-2.5 rounded-lg border border-input bg-card text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                   >
                     <option value="reg_number">Plate number</option>
+                    <option value="port_pass_expiry">Port pass expiry</option>
                     <option value="odometer_km">Odometer</option>
                     <option value="year">Year</option>
                     <option value="completed_trips">Completed trips</option>
@@ -788,13 +818,21 @@ export default function TrucksPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {trucks.map((truck) => (
-                      <tr key={truck.id} className={`hover:bg-muted/40 transition-colors ${truck.insurance_alert === 'expired' ? 'bg-destructive/5' : truck.insurance_alert === 'expiring' ? 'bg-amber-500/5' : ''}`}>
+                    {trucks.map((truck) => {
+                      const ppAlert = truck.port_pass_alert === 'expired' || truck.port_pass_alert === 'expiring';
+                      const rowHighlight =
+                        truck.insurance_alert === 'expired' || ppAlert
+                          ? 'bg-destructive/5'
+                          : truck.insurance_alert === 'expiring'
+                            ? 'bg-amber-500/5'
+                            : '';
+                      return (
+                      <tr key={truck.id} className={`hover:bg-muted/40 transition-colors ${rowHighlight}`}>
                         <td className="py-3.5 px-4">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <Link
                               href={`/trucks/${truck.id}`}
-                              className={`font-mono font-bold text-sm hover:underline ${truck.insurance_alert === 'expired' ? 'text-destructive animate-pulse' : truck.insurance_alert === 'expiring' ? 'text-amber-600' : 'text-primary'}`}
+                              className={`font-mono font-bold text-sm hover:underline ${truck.insurance_alert === 'expired' || ppAlert ? 'text-destructive' : truck.insurance_alert === 'expiring' ? 'text-amber-600' : 'text-primary'}`}
                             >
                               {truck.reg_number}
                             </Link>
@@ -804,9 +842,20 @@ export default function TrucksPage() {
                             {truck.insurance_alert === 'expiring' && (
                               <span className="inline-flex items-center rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600">INS DUE</span>
                             )}
+                            {truck.port_pass_alert === 'expired' && (
+                              <span className="inline-flex items-center rounded-full bg-destructive/15 border border-destructive/30 px-1.5 py-0.5 text-[10px] font-bold text-destructive animate-pulse">PORT PASS EXPIRED</span>
+                            )}
+                            {truck.port_pass_alert === 'expiring' && (
+                              <span className="inline-flex items-center rounded-full bg-destructive/15 border border-destructive/30 px-1.5 py-0.5 text-[10px] font-bold text-destructive">PORT PASS DUE (&le;30d)</span>
+                            )}
                           </div>
                           {truck.insurance_expiry && truck.insurance_alert !== 'ok' && truck.insurance_alert !== 'none' && (
                             <p className={`text-[10px] mt-0.5 ${truck.insurance_alert === 'expired' ? 'text-destructive' : 'text-amber-600'}`}>Insurance: {truck.insurance_expiry}</p>
+                          )}
+                          {truck.port_pass_expiry && (
+                            <p className={`text-[10px] mt-0.5 font-medium ${ppAlert ? 'text-destructive font-semibold' : 'text-muted-foreground'}`}>
+                              Port Pass{truck.port_pass_no ? ` (${truck.port_pass_no})` : ''}: {String(truck.port_pass_expiry).slice(0, 10)}
+                            </p>
                           )}
                         </td>
                         <td className="py-3.5 px-4">
@@ -853,7 +902,8 @@ export default function TrucksPage() {
                         </td>
                         <td className="py-3.5 px-4 text-right">{renderRowActions(truck)}</td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -876,6 +926,12 @@ export default function TrucksPage() {
                         {(truck.insurance_alert === 'expired' || truck.insurance_alert === 'expiring') && (
                           <p className={`text-[10px] font-semibold mt-1 ${truck.insurance_alert === 'expired' ? 'text-destructive' : 'text-amber-600'}`}>
                             {truck.insurance_alert === 'expired' ? 'Insurance expired' : 'Insurance expiring soon'}{truck.insurance_expiry ? ` (${truck.insurance_expiry})` : ''}
+                          </p>
+                        )}
+                        {(truck.port_pass_alert === 'expired' || truck.port_pass_alert === 'expiring') && (
+                          <p className="text-[10px] font-bold mt-1 text-destructive">
+                            {truck.port_pass_alert === 'expired' ? 'Port Pass expired' : 'Port Pass renewal due (<=30d)'}
+                            {truck.port_pass_expiry ? ` (${String(truck.port_pass_expiry).slice(0, 10)})` : ''}
                           </p>
                         )}
                       </div>
@@ -1096,6 +1152,25 @@ export default function TrucksPage() {
                     <div className="min-w-0 space-y-1.5">
                       <label className="text-xs font-medium text-foreground block">Policy No. <span className="text-muted-foreground font-normal">(optional)</span></label>
                       <Input placeholder="e.g. POL-12345" {...register('insurance_number')} className="block w-full min-w-0 max-w-full" />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="w-full min-w-0 rounded-xl border border-border bg-muted/20 p-4">
+                  <div className="mb-3 space-y-1">
+                    <p className="text-xs font-semibold text-foreground">Truck Port Pass</p>
+                    <p className="text-[11px] text-muted-foreground leading-relaxed">
+                      Shows a red warning 30 days before expiry so renewal can be done in time.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 gap-4">
+                    <div className="min-w-0 space-y-1.5">
+                      <label className="text-xs font-medium text-foreground block">Port Pass Expiry</label>
+                      <Input type="date" {...register('port_pass_expiry')} className="block w-full min-w-0 max-w-full" />
+                    </div>
+                    <div className="min-w-0 space-y-1.5">
+                      <label className="text-xs font-medium text-foreground block">Port Pass No. <span className="text-muted-foreground font-normal">(optional)</span></label>
+                      <Input placeholder="e.g. PP-KPA-2026" {...register('port_pass_no')} className="block w-full min-w-0 max-w-full font-mono uppercase" />
                     </div>
                   </div>
                 </div>

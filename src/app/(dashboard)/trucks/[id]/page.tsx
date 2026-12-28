@@ -352,6 +352,24 @@ export default function TruckDetailPage() {
         }
       />
 
+      {(truck.port_pass_alert === 'expired' || truck.port_pass_alert === 'expiring') && (
+        <div className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 flex items-center gap-3 text-destructive">
+          <AlertTriangle className="h-5 w-5 shrink-0" />
+          <div className="text-xs sm:text-sm">
+            <span className="font-bold">
+              {truck.port_pass_alert === 'expired'
+                ? 'Truck Port Pass Expired!'
+                : 'Truck Port Pass Renewal Due Soon (within 30 days)!'}
+            </span>{' '}
+            <span>
+              {truck.port_pass_no ? `Pass #${truck.port_pass_no} — ` : ''}
+              Expiry date: <strong>{truck.port_pass_expiry ? formatDate(String(truck.port_pass_expiry)) : '—'}</strong>.
+              Please renew immediately to avoid port access delays.
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <StatCard

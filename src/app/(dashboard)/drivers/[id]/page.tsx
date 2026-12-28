@@ -43,6 +43,8 @@ const driverSchema = z.object({
   id_number: z.string().trim().max(50).optional().or(z.literal('')),
   licence_no: z.string().min(5, 'Valid driver licence number required'),
   licence_expiry: z.string().min(1, 'Licence expiry date required'),
+  port_pass_no: z.string().trim().max(100).optional().or(z.literal('')),
+  port_pass_expiry: z.string().optional().or(z.literal('')),
   status: z.enum(['active', 'on_trip', 'on_leave', 'inactive']),
 });
 type DriverFormData = z.infer<typeof driverSchema>;
@@ -238,6 +240,8 @@ export default function DriverDetailPage() {
       id_number: driver.id_number || '',
       licence_no: driver.licence_no || '',
       licence_expiry: driver.licence_expiry ? String(driver.licence_expiry).slice(0, 10) : '',
+      port_pass_no: driver.port_pass_no || '',
+      port_pass_expiry: driver.port_pass_expiry ? String(driver.port_pass_expiry).slice(0, 10) : '',
       status: driver.status as DriverFormData['status'],
     });
     setEditOpen(true);
@@ -278,6 +282,11 @@ export default function DriverDetailPage() {
   const licenceDays = Math.ceil((new Date(driver.licence_expiry).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
   const licenceExpired = licenceDays <= 0;
   const licenceExpiringSoon = licenceDays > 0 && licenceDays <= 30;
+  const portPassDays = driver.port_pass_expiry
+    ? Math.ceil((new Date(driver.port_pass_expiry).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+    : null;
+  const portPassExpired = portPassDays !== null && portPassDays <= 0;
+  const portPassExpiringSoon = portPassDays !== null && portPassDays > 0 && portPassDays <= 30;
 
   return (
     <div className="space-y-6">
@@ -370,6 +379,29 @@ export default function DriverDetailPage() {
           </div>
           {driver.id_number && (
             <p className="text-xs text-muted-foreground mt-1.5 font-mono">ID: {driver.id_number}</p>
+          )}
+          {driver.port_pass_expiry && (
+            <div className="mt-2 pt-2 border-t border-border/60 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-medium text-muted-foreground">
+                Port Pass{driver.port_pass_no ? ` (${driver.port_pass_no})` : ''}:
+              </span>
+              {portPassExpired ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-destructive/15 text-destructive border border-destructive/30">
+                  <AlertTriangle className="h-3 w-3" />
+                  <span>Expired {formatDate(driver.port_pass_expiry)}</span>
+                </span>
+              ) : portPassExpiringSoon ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-destructive/15 text-destructive border border-destructive/30">
+                  <AlertTriangle className="h-3 w-3" />
+                  <span>Renew in {portPassDays}d ({formatDate(driver.port_pass_expiry)})</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-success-bg text-success-foreground border border-success/30">
+                  <FileCheck className="h-3 w-3" />
+                  <span>Valid to {formatDate(driver.port_pass_expiry)}</span>
+                </span>
+              )}
+            </div>
           )}
         </Card>
 
@@ -901,6 +933,16 @@ export default function DriverDetailPage() {
                 <label className="text-xs font-semibold block mb-1">Licence Expiry</label>
                 <Input type="date" {...editForm.register('licence_expiry')} />
                 {editForm.formState.errors.licence_expiry && <p className="text-[11px] text-destructive mt-1">{editForm.formState.errors.licence_expiry.message}</p>}
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold block mb-1">Port Pass # <span className="text-muted-foreground font-normal">(optional)</span></label>
+                <Input placeholder="e.g. PP-DRV-2026" {...editForm.register('port_pass_no')} className="font-mono uppercase" />
+              </div>
+              <div>
+                <label className="text-xs font-semibold block mb-1">Port Pass Expiry</label>
+                <Input type="date" {...editForm.register('port_pass_expiry')} />
               </div>
             </div>
             <div>

@@ -41,13 +41,23 @@ export function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
   const { user, isDriver } = useAuth();
-  const { data: driverAlerts } = useQuery<{ license_expired_count: number; license_expiring_soon_count: number }>({
+  const { data: driverAlerts } = useQuery<{
+    license_expired_count: number;
+    license_expiring_soon_count: number;
+    port_pass_expired_count?: number;
+    port_pass_expiring_soon_count?: number;
+  }>({
     queryKey: ['driver-alerts'],
     queryFn: () => api.get('/drivers/alerts'),
     enabled: !isDriver,
     refetchInterval: 60000,
   });
-  const { data: truckAlerts } = useQuery<{ insurance_expired_count: number; insurance_expiring_soon_count: number }>({
+  const { data: truckAlerts } = useQuery<{
+    insurance_expired_count: number;
+    insurance_expiring_soon_count: number;
+    port_pass_expired_count?: number;
+    port_pass_expiring_soon_count?: number;
+  }>({
     queryKey: ['truck-alerts'],
     queryFn: () => api.get('/trucks/alerts'),
     enabled: !isDriver,
@@ -55,8 +65,12 @@ export function Sidebar() {
   });
   const licenseExpiredCount = driverAlerts?.license_expired_count ?? 0;
   const licenseExpiringSoonCount = driverAlerts?.license_expiring_soon_count ?? 0;
+  const driverPortPassAlertCount =
+    (driverAlerts?.port_pass_expired_count ?? 0) + (driverAlerts?.port_pass_expiring_soon_count ?? 0);
   const insuranceExpiredCount = truckAlerts?.insurance_expired_count ?? 0;
   const insuranceExpiringSoonCount = truckAlerts?.insurance_expiring_soon_count ?? 0;
+  const truckPortPassAlertCount =
+    (truckAlerts?.port_pass_expired_count ?? 0) + (truckAlerts?.port_pass_expiring_soon_count ?? 0);
 
   const navGroups: NavGroup[] = [
     {
@@ -147,22 +161,26 @@ export function Sidebar() {
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const isActive = pathname === item.href;
-                const driversExpired = item.href === '/drivers' && licenseExpiredCount > 0;
-                const driversExpiring = item.href === '/drivers' && licenseExpiredCount === 0 && licenseExpiringSoonCount > 0;
-                const trucksExpired = item.href === '/trucks' && insuranceExpiredCount > 0;
-                const trucksExpiring = item.href === '/trucks' && insuranceExpiredCount === 0 && insuranceExpiringSoonCount > 0;
+                const driversExpired = item.href === '/drivers' && (licenseExpiredCount > 0 || driverPortPassAlertCount > 0);
+                const driversExpiring = item.href === '/drivers' && !driversExpired && licenseExpiringSoonCount > 0;
+                const trucksExpired = item.href === '/trucks' && (insuranceExpiredCount > 0 || truckPortPassAlertCount > 0);
+                const trucksExpiring = item.href === '/trucks' && !trucksExpired && insuranceExpiringSoonCount > 0;
                 const alertExpired = driversExpired || trucksExpired;
                 const alertExpiring = driversExpiring || trucksExpiring;
                 const hasAlert = alertExpired || alertExpiring;
-                const alertTitle = driversExpired
-                  ? `${item.label}: ${licenseExpiredCount} expired license(s)`
-                  : driversExpiring
-                    ? `${item.label}: ${licenseExpiringSoonCount} license(s) expiring within 30 days`
-                    : trucksExpired
-                      ? `${item.label}: ${insuranceExpiredCount} truck(s) with expired insurance`
-                      : trucksExpiring
-                        ? `${item.label}: ${insuranceExpiringSoonCount} truck(s) with insurance expiring within 30 days`
-                        : undefined;
+                const alertTitle = item.href === '/drivers' && driverPortPassAlertCount > 0
+                  ? `${item.label}: ${driverPortPassAlertCount} driver port pass(es) expired or expiring within 30 days`
+                  : item.href === '/trucks' && truckPortPassAlertCount > 0
+                    ? `${item.label}: ${truckPortPassAlertCount} truck port pass(es) expired or expiring within 30 days`
+                    : driversExpired
+                      ? `${item.label}: ${licenseExpiredCount} expired license(s)`
+                      : driversExpiring
+                        ? `${item.label}: ${licenseExpiringSoonCount} license(s) expiring within 30 days`
+                        : trucksExpired
+                          ? `${item.label}: ${insuranceExpiredCount} truck(s) with expired insurance`
+                          : trucksExpiring
+                            ? `${item.label}: ${insuranceExpiringSoonCount} truck(s) with insurance expiring within 30 days`
+                            : undefined;
 
                 return (
                   <Link

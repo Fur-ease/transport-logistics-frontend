@@ -116,6 +116,9 @@ export interface Truck {
   trips_count?: number;
   insurance_expiry?: string | null;
   insurance_alert?: 'expired' | 'expiring' | 'ok' | 'none';
+  port_pass_no?: string | null;
+  port_pass_expiry?: string | null;
+  port_pass_alert?: 'expired' | 'expiring' | 'ok' | 'none';
   created_at?: string;
   updated_at?: string;
   current_assignment?: TruckTrailerAssignment | null;
@@ -136,6 +139,9 @@ export interface Driver {
   id_number?: string | null;
   licence_no: string;
   licence_expiry: string;
+  port_pass_no?: string | null;
+  port_pass_expiry?: string | null;
+  port_pass_alert?: 'expired' | 'expiring' | 'ok' | 'none';
   status: DriverStatus;
   version?: number;
   total_trips?: number;

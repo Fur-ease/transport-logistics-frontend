@@ -55,6 +55,8 @@ const driverSchema = z.object({
   id_number: z.string().trim().min(4, 'National ID / Passport number is required').max(50),
   licence_no: z.string().min(5, 'Valid driver licence number required'),
   licence_expiry: z.string().min(1, 'Licence expiry date required'),
+  port_pass_no: z.string().trim().max(100).optional().or(z.literal('')),
+  port_pass_expiry: z.string().optional().or(z.literal('')),
   status: z.enum(['active', 'on_trip', 'on_leave', 'inactive']),
 });
 
@@ -71,6 +73,7 @@ export default function DriversPage() {
   const canManage = isOwner || isManager;
   const [statusFilter, setStatusFilter] = useState('all');
   const [licenseFilter, setLicenseFilter] = useState('all');
+  const [portPassFilter, setPortPassFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(15);
@@ -90,6 +93,7 @@ export default function DriversPage() {
       await downloadProtectedApiFile('/drivers/export', `drivers-${dateStr}.xlsx`, {
         status: statusFilter !== 'all' ? statusFilter : undefined,
         license_alert: licenseFilter !== 'all' ? licenseFilter : undefined,
+        port_pass_alert: portPassFilter !== 'all' ? portPassFilter : undefined,
         search: search.trim() || undefined,
       });
       toast.success('Drivers exported to Excel (.xlsx)');
@@ -101,11 +105,12 @@ export default function DriversPage() {
   };
 
   const { data, isLoading, isFetching } = useQuery<{ data: Driver[]; meta?: any; current_page?: number; last_page?: number; total?: number; from?: number | null; to?: number | null; per_page?: number; stats?: Record<string, number> }>({
-    queryKey: ['drivers', statusFilter, licenseFilter, search, page, perPage, sort, direction],
+    queryKey: ['drivers', statusFilter, licenseFilter, portPassFilter, search, page, perPage, sort, direction],
     queryFn: () => {
       const q = new URLSearchParams({ page: String(page), per_page: String(perPage), sort, direction });
       if (statusFilter !== 'all') q.set('status', statusFilter);
       if (licenseFilter !== 'all') q.set('license_alert', licenseFilter);
+      if (portPassFilter !== 'all') q.set('port_pass_alert', portPassFilter);
       if (search.trim()) q.set('search', search.trim());
       return api.get(`/drivers?${q.toString()}`);
     },
@@ -120,9 +125,9 @@ export default function DriversPage() {
   const totalDrivers = meta?.total ?? drivers.length;
   const fromRow = meta?.from ?? (drivers.length ? (currentPage - 1) * perPage + 1 : 0);
   const toRow = meta?.to ?? (drivers.length ? fromRow + drivers.length - 1 : 0);
-  const hasActiveFilters = Boolean(search) || statusFilter !== 'all' || licenseFilter !== 'all' || sort !== 'name' || direction !== 'asc';
+  const hasActiveFilters = Boolean(search) || statusFilter !== 'all' || licenseFilter !== 'all' || portPassFilter !== 'all' || sort !== 'name' || direction !== 'asc';
   const resetFilters = () => {
-    setSearch(''); setStatusFilter('all'); setLicenseFilter('all');
+    setSearch(''); setStatusFilter('all'); setLicenseFilter('all'); setPortPassFilter('all');
     setSort('name'); setDirection('asc'); setPage(1);
   };
 
@@ -202,6 +207,8 @@ export default function DriversPage() {
       id_number: driver.id_number || '',
       licence_no: driver.licence_no || '',
       licence_expiry: driver.licence_expiry ? String(driver.licence_expiry).slice(0, 10) : '',
+      port_pass_no: driver.port_pass_no || '',
+      port_pass_expiry: driver.port_pass_expiry ? String(driver.port_pass_expiry).slice(0, 10) : '',
       status: driver.status as DriverFormData['status'],
     });
     setEditOpen(true);
@@ -212,6 +219,14 @@ export default function DriversPage() {
     if (days <= 0) return { label: 'Expired', cls: 'bg-destructive/10 text-destructive border-destructive/30' };
     if (days <= 30) return { label: `Renew Soon (${days}d)`, cls: 'bg-warning-bg text-warning-foreground border-warning/30' };
     return null;
+  };
+
+  const getPortPassAlert = (expiryStr?: string | null) => {
+    if (!expiryStr) return null;
+    const days = Math.ceil((new Date(expiryStr).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24));
+    if (days <= 0) return { label: 'Port Pass Expired', isRed: true, cls: 'bg-destructive/15 text-destructive border-destructive/30' };
+    if (days <= 30) return { label: `Port Pass Due (${days}d)`, isRed: true, cls: 'bg-destructive/15 text-destructive border-destructive/30' };
+    return { label: 'Valid', isRed: false, cls: 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20' };
   };
 
   return (
@@ -313,6 +328,20 @@ export default function DriversPage() {
               </select>
             </div>
             <div>
+              <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Port Pass Status</label>
+              <select
+                value={portPassFilter}
+                onChange={(e) => { setPortPassFilter(e.target.value); setPage(1); }}
+                className="w-full h-9 px-2.5 rounded-lg border border-input bg-card text-xs text-foreground"
+              >
+                <option value="all">All port passes</option>
+                <option value="alert">Expired / Due (&le;30d)</option>
+                <option value="expired">Expired</option>
+                <option value="expiring_soon">Expiring within 30 days</option>
+                <option value="valid">Valid (&gt;30 days)</option>
+              </select>
+            </div>
+            <div>
               <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Sort By</label>
               <select
                 value={sort}
@@ -321,6 +350,7 @@ export default function DriversPage() {
               >
                 <option value="name">Driver name</option>
                 <option value="licence_expiry">Licence expiry date</option>
+                <option value="port_pass_expiry">Port pass expiry date</option>
                 <option value="completed_trips">Trips made</option>
                 <option value="total_mileage_km">Total mileage</option>
                 <option value="status">Status</option>
@@ -379,8 +409,9 @@ export default function DriversPage() {
           <div className="sm:hidden divide-y divide-border">
             {drivers.map((driver) => {
               const licenceAlert = getLicenceAlert(driver.licence_expiry);
+              const ppAlert = getPortPassAlert(driver.port_pass_expiry);
               return (
-                <div key={driver.id} className="p-3.5 space-y-2.5">
+                <div key={driver.id} className={`p-3.5 space-y-2.5 ${ppAlert?.isRed ? 'bg-destructive/5' : ''}`}>
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <Link
@@ -420,6 +451,12 @@ export default function DriversPage() {
                         <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${licenceAlert.cls}`}>
                           <AlertTriangle className="h-2.5 w-2.5" />
                           <span>{licenceAlert.label}</span>
+                        </span>
+                      )}
+                      {driver.port_pass_expiry && (
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${ppAlert?.cls ?? 'bg-secondary text-foreground border-border'}`}>
+                          {ppAlert?.isRed && <AlertTriangle className="h-2.5 w-2.5" />}
+                          <span>Port Pass: {formatDate(driver.port_pass_expiry)}{ppAlert?.isRed ? ` (${ppAlert.label})` : ''}</span>
                         </span>
                       )}
                     </div>
@@ -470,6 +507,7 @@ export default function DriversPage() {
                   <th className="py-3 px-4 text-left font-medium">ID Number</th>
                   <th className="py-3 px-4 text-left font-medium">Licence No</th>
                   <th className="py-3 px-4 text-left font-medium">Licence Expiry</th>
+                  <th className="py-3 px-4 text-left font-medium">Port Pass</th>
                   <th className="py-3 px-4 text-center font-semibold text-primary">Trips Made</th>
                   <th className="py-3 px-4 text-right font-semibold text-foreground">Total Mileage</th>
                   <th className="py-3 px-4 text-center font-medium">Status</th>
@@ -479,9 +517,10 @@ export default function DriversPage() {
               <tbody className="divide-y divide-border">
                 {drivers.map((driver) => {
                   const licenceAlert = getLicenceAlert(driver.licence_expiry);
+                  const ppAlert = getPortPassAlert(driver.port_pass_expiry);
 
                   return (
-                    <tr key={driver.id} className="hover:bg-muted/40 transition-colors">
+                    <tr key={driver.id} className={`hover:bg-muted/40 transition-colors ${ppAlert?.isRed ? 'bg-destructive/5' : ''}`}>
                       <td className="py-3.5 px-4">
                         <Link
                           href={`/drivers/${driver.id}`}
@@ -514,6 +553,28 @@ export default function DriversPage() {
                             </span>
                           )}
                         </div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        {driver.port_pass_expiry ? (
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-1.5 text-xs">
+                              <span className={`tabular-nums ${ppAlert?.isRed ? 'text-destructive font-bold' : 'text-muted-foreground'}`}>
+                                {formatDate(driver.port_pass_expiry)}
+                              </span>
+                              {ppAlert?.isRed && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border bg-destructive/15 text-destructive border-destructive/30">
+                                  <AlertTriangle className="h-3 w-3" />
+                                  <span>{ppAlert.label}</span>
+                                </span>
+                              )}
+                            </div>
+                            {driver.port_pass_no && (
+                              <p className="font-mono text-[10px] text-muted-foreground">{driver.port_pass_no}</p>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
                       </td>
                       <td className="py-3.5 px-4 text-center">
                         <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-primary/10 text-primary border border-primary/20 tabular-nums">
@@ -639,6 +700,16 @@ export default function DriversPage() {
                 {errors.licence_expiry && <p className="text-[11px] text-destructive mt-1">{errors.licence_expiry.message}</p>}
               </div>
             </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold text-foreground block mb-1">Port Pass # <span className="text-muted-foreground font-normal">(optional)</span></label>
+                <Input placeholder="e.g. PP-DRV-2026" {...register('port_pass_no')} className="font-mono uppercase" />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-foreground block mb-1">Port Pass Expiry</label>
+                <Input type="date" {...register('port_pass_expiry')} />
+              </div>
+            </div>
             <div>
               <label className="text-xs font-semibold text-foreground block mb-1">Status</label>
               <select {...register('status')} className="w-full h-10 px-3 rounded-lg border border-input bg-card text-sm text-foreground shadow-sm focus:outline-none focus:ring-1 focus:ring-primary">
@@ -691,6 +762,16 @@ export default function DriversPage() {
                 <label className="text-xs font-semibold text-foreground block mb-1">Licence Expiry</label>
                 <Input type="date" {...editForm.register('licence_expiry')} />
                 {editForm.formState.errors.licence_expiry && <p className="text-[11px] text-destructive mt-1">{editForm.formState.errors.licence_expiry.message}</p>}
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold text-foreground block mb-1">Port Pass # <span className="text-muted-foreground font-normal">(optional)</span></label>
+                <Input placeholder="e.g. PP-DRV-2026" {...editForm.register('port_pass_no')} className="font-mono uppercase" />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-foreground block mb-1">Port Pass Expiry</label>
+                <Input type="date" {...editForm.register('port_pass_expiry')} />
               </div>
             </div>
             <div>
