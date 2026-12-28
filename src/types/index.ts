@@ -109,6 +109,7 @@ export interface Truck {
   has_odometer?: boolean;
   odometer_km?: number | null;
   status: TruckStatus;
+  inspection_hold_at?: string | null;
   version?: number;
   total_trips?: number;
   completed_trips?: number;
@@ -636,6 +637,10 @@ export interface TripProfitSummary {
   avg_contribution_per_trip: number;
   pending_expenses_count: number;
   total_km: number;
+  head_repair_cost?: number;
+  trailer_repair_cost?: number;
+  total_repair_cost?: number;
+  net_profit_after_repairs?: number;
 }
 
 export interface TripProfitGroup {
@@ -736,4 +741,111 @@ export interface OrganizationRuleSetting {
   threshold_amount: number | null;
   description: string;
 }
+
+export type InspectionType = 'pre_trip' | 'post_trip' | 'coupling_change' | 'workshop';
+export type InspectionResultValue = 'pass' | 'fail' | 'na';
+export type InspectionSeverity = 'critical' | 'minor';
+export type InspectionDefectStatus = 'open' | 'in_repair' | 'fixed' | 'verified';
+export type InspectionAppliesTo = 'head' | 'trailer' | 'coupling';
+
+export interface InspectionChecklistItem {
+  id: number;
+  organization_id?: number | null;
+  applies_to: InspectionAppliesTo;
+  label: string;
+  severity: InspectionSeverity;
+  photo_required: boolean;
+  active?: boolean;
+  sort_order?: number;
+}
+
+export interface InspectionResult {
+  id: number;
+  inspection_id: number;
+  checklist_item_id: number;
+  applies_to?: InspectionAppliesTo | null;
+  label_snapshot: string;
+  severity_snapshot: InspectionSeverity;
+  photo_required_snapshot: boolean;
+  result: InspectionResultValue;
+  note?: string | null;
+  photo_disk?: string | null;
+  photo_path?: string | null;
+  photo_cloudinary_public_id?: string | null;
+  photo_original_name?: string | null;
+  photo_mime_type?: string | null;
+  photo_file_size?: number | null;
+  checklist_item?: InspectionChecklistItem | null;
+  defect?: InspectionDefect | null;
+}
+
+export interface Inspection {
+  id: number;
+  organization_id: number;
+  type: InspectionType;
+  truck_id: number;
+  trailer_id?: number | null;
+  trip_id?: number | null;
+  driver_id?: number | null;
+  submitted_by?: number | null;
+  odometer_km?: number | null;
+  location?: string | null;
+  status: string;
+  submitted_at?: string | null;
+  idempotency_key?: string | null;
+  verified_by?: number | null;
+  verified_at?: string | null;
+  notes?: string | null;
+  open_defects_count?: number;
+  truck?: { id: number; reg_number: string; status?: TruckStatus } | null;
+  trailer?: { id: number; reg_number: string } | null;
+  driver?: { id: number; name: string } | null;
+  submittedBy?: { id: number; name: string } | null;
+  verifiedBy?: { id: number; name: string } | null;
+  results?: InspectionResult[];
+  defects?: InspectionDefect[];
+}
+
+export interface InspectionDefect {
+  id: number;
+  organization_id: number;
+  inspection_id: number;
+  inspection_result_id?: number | null;
+  applies_to?: InspectionAppliesTo | null;
+  truck_id?: number | null;
+  trailer_id?: number | null;
+  severity: InspectionSeverity;
+  status: InspectionDefectStatus;
+  description: string;
+  fix_note?: string | null;
+  repair_cost?: string | number | null;
+  is_blocking?: boolean;
+  reported_by?: number | null;
+  reported_at?: string | null;
+  fixed_by?: number | null;
+  fixed_at?: string | null;
+  verified_by?: number | null;
+  verified_at?: string | null;
+  truck?: { id: number; reg_number: string } | null;
+  trailer?: { id: number; reg_number: string } | null;
+  inspection?: { id: number; type: InspectionType; submitted_at?: string | null; truck_id?: number | null; trailer_id?: number | null } | null;
+  result?: { id: number; inspection_id?: number; label_snapshot: string; note?: string | null; photo_cloudinary_public_id?: string | null } | null;
+  reportedBy?: { id: number; name: string } | null;
+  fixedBy?: { id: number; name: string } | null;
+  verifiedBy?: { id: number; name: string } | null;
+}
+
+export interface PaginatorMeta {
+  current_page: number;
+  last_page: number;
+  per_page: number;
+  total: number;
+  from?: number | null;
+  to?: number | null;
+}
+
+export type PaginatorResponse<T> = PaginatorMeta & {
+  data: T[];
+  meta?: PaginatorMeta;
+};
 

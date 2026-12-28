@@ -19,6 +19,7 @@ import {
   RefreshCw,
   ExternalLink,
   Info,
+  Wrench,
 } from 'lucide-react';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { StatCard } from '@/components/shared/StatCard';
@@ -147,7 +148,6 @@ export default function TripProfitSheetPage() {
 
     return q.toString();
   }, [
-    allTimeParam,
     isAllTime,
     fromParam,
     toParam,
@@ -520,6 +520,51 @@ export default function TripProfitSheetPage() {
           </Link>
         )}
       </div>
+
+      {/* Inspection Repairs & Net Profit */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Wrench className="h-4 w-4 text-primary" />
+            <span>Inspection Repairs &amp; Net Profit</span>
+          </CardTitle>
+          <CardDescription>
+            Inspection defect repair costs by fixed date, reported separately from direct trip costs.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="rounded-lg border border-border p-3">
+              <p className="text-xs text-muted-foreground">Head Repair Cost</p>
+              <p className="mt-1 text-lg font-bold tabular-nums">
+                {isLoading ? '...' : formatKES(summary?.head_repair_cost ?? 0)}
+              </p>
+            </div>
+            <div className="rounded-lg border border-border p-3">
+              <p className="text-xs text-muted-foreground">Trailer Repair Cost</p>
+              <p className="mt-1 text-lg font-bold tabular-nums">
+                {isLoading ? '...' : formatKES(summary?.trailer_repair_cost ?? 0)}
+              </p>
+            </div>
+            <div className="rounded-lg border border-border p-3">
+              <p className="text-xs text-muted-foreground">Total Repairs</p>
+              <p className="mt-1 text-lg font-bold tabular-nums">
+                {isLoading ? '...' : formatKES(summary?.total_repair_cost ?? 0)}
+              </p>
+            </div>
+            <div className="rounded-lg border border-border p-3 bg-secondary/60">
+              <p className="text-xs text-muted-foreground">Net Profit after Repairs</p>
+              <p
+                className={`mt-1 text-lg font-bold tabular-nums ${
+                  (summary?.net_profit_after_repairs ?? 0) < 0 ? 'text-destructive' : 'text-success'
+                }`}
+              >
+                {isLoading ? '...' : formatKES(summary?.net_profit_after_repairs ?? 0)}
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Per-Truck Summary Block (When Grouping by Truck) */}
       {(groupByParam === 'by_truck' || groupByParam === 'by_truck_month') && truckSummaries.length > 0 && (
@@ -898,6 +943,43 @@ export default function TripProfitSheetPage() {
                     </td>
                     <td className="py-3 px-3 text-right tabular-nums text-xs font-mono">
                       {summary.margin_pct !== null ? `${summary.margin_pct.toFixed(1)}%` : '—'}
+                    </td>
+                  </tr>
+                  <tr className="bg-secondary/50 border-t border-border">
+                    <td colSpan={12} className="py-2 px-3 text-right uppercase tracking-wider text-xs text-muted-foreground">
+                      Head Repair Cost
+                    </td>
+                    <td colSpan={2} className="py-2 px-3 text-right tabular-nums text-xs font-mono">
+                      {formatKES(summary.head_repair_cost ?? 0)}
+                    </td>
+                  </tr>
+                  <tr className="bg-secondary/50">
+                    <td colSpan={12} className="py-2 px-3 text-right uppercase tracking-wider text-xs text-muted-foreground">
+                      Trailer Repair Cost
+                    </td>
+                    <td colSpan={2} className="py-2 px-3 text-right tabular-nums text-xs font-mono">
+                      {formatKES(summary.trailer_repair_cost ?? 0)}
+                    </td>
+                  </tr>
+                  <tr className="bg-secondary/50">
+                    <td colSpan={12} className="py-2 px-3 text-right uppercase tracking-wider text-xs text-muted-foreground">
+                      Total Repairs
+                    </td>
+                    <td colSpan={2} className="py-2 px-3 text-right tabular-nums text-xs font-mono">
+                      {formatKES(summary.total_repair_cost ?? 0)}
+                    </td>
+                  </tr>
+                  <tr className="bg-secondary/90 border-t-2 border-border">
+                    <td colSpan={12} className="py-2.5 px-3 text-right uppercase tracking-wider text-xs">
+                      Net Profit after Repairs
+                    </td>
+                    <td
+                      colSpan={2}
+                      className={`py-2.5 px-3 text-right tabular-nums text-xs font-mono ${
+                        (summary.net_profit_after_repairs ?? 0) < 0 ? 'text-destructive' : 'text-success'
+                      }`}
+                    >
+                      {formatKES(summary.net_profit_after_repairs ?? 0)}
                     </td>
                   </tr>
                 </tfoot>

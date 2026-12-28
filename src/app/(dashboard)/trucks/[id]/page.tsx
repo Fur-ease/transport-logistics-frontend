@@ -40,6 +40,9 @@ import { StatusBadge } from '@/components/shared/StatusBadge';
 import { MoneyText } from '@/components/shared/MoneyText';
 import { HistoryTimeline } from '@/components/shared/HistoryTimeline';
 import { CouplingDialog } from '@/components/fleet/CouplingDialog';
+import { TruckInspectionsPanel } from '@/components/inspections/TruckInspectionsPanel';
+import { INSPECTION_VIEWER_ROLES } from '@/components/inspections/inspection-utils';
+import { useAuth } from '@/components/providers/AuthProvider';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/Tabs';
@@ -187,6 +190,8 @@ export default function TruckDetailPage() {
   const params = useParams();
   const truckId = params.id as string;
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const canViewInspections = !!user && INSPECTION_VIEWER_ROLES.includes(user.role);
   const [coupleOpen, setCoupleOpen] = useState(false);
   const [uncoupleOpen, setUncoupleOpen] = useState(false);
   const [docType, setDocType] = useState<'insurance' | 'ntsa_inspection' | 'speed_governor' | 'permit' | 'other'>('insurance');
@@ -370,6 +375,18 @@ export default function TruckDetailPage() {
         </div>
       )}
 
+      {truck.inspection_hold_at && truck.status === 'maintenance' && (
+        <div className="rounded-xl border border-warning/40 bg-warning-bg/40 px-4 py-3 flex items-center gap-3">
+          <Wrench className="h-5 w-5 shrink-0 text-warning" />
+          <div className="text-xs sm:text-sm text-foreground">
+            <span className="font-bold">Post-trip inspection maintenance hold.</span>{' '}
+            <span className="text-muted-foreground">
+              {truck.reg_number} is held in Maintenance until the inspection is verified, all critical defects are verified, and there are no planned or in-transit trips.
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <StatCard
@@ -406,13 +423,15 @@ export default function TruckDetailPage() {
         />
       </div>
 
-      {/* 6 Tabs: Overview, Trips, Fuel, Maintenance, Documents, History */}
       <Tabs defaultValue="overview" className="w-full">
         <TabsList className="flex items-center justify-start overflow-x-auto no-scrollbar w-full p-1 h-auto text-xs gap-1">
           <TabsTrigger value="overview" className="shrink-0 whitespace-nowrap">Overview</TabsTrigger>
           <TabsTrigger value="trips" className="shrink-0 whitespace-nowrap">Trips ({truck.trips_count ?? 0})</TabsTrigger>
           <TabsTrigger value="fuel" className="shrink-0 whitespace-nowrap">Fuel Logs</TabsTrigger>
           <TabsTrigger value="maintenance" className="shrink-0 whitespace-nowrap">Maintenance ({maintData?.meta?.total ?? maintData?.total ?? truck.maintenance_records?.length ?? 0})</TabsTrigger>
+          {canViewInspections && (
+            <TabsTrigger value="inspections" className="shrink-0 whitespace-nowrap">Inspections</TabsTrigger>
+          )}
           <TabsTrigger value="documents" className="shrink-0 whitespace-nowrap">Compliance ({compData?.meta?.total ?? compData?.total ?? truck.compliance_documents?.length ?? 0})</TabsTrigger>
           <TabsTrigger value="history" className="shrink-0 whitespace-nowrap">History</TabsTrigger>
         </TabsList>
@@ -931,6 +950,12 @@ export default function TruckDetailPage() {
             </CardContent>
           </Card>
         </TabsContent>
+
+        {canViewInspections && (
+          <TabsContent value="inspections" className="mt-4">
+            <TruckInspectionsPanel truck={truck} />
+          </TabsContent>
+        )}
 
         {/* Tab 5: Documents */}
         <TabsContent value="documents" className="mt-4">

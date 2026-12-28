@@ -19,6 +19,8 @@ import {
   ShieldCheck,
   ShieldAlert,
   FileSpreadsheet,
+  ClipboardCheck,
+  ClipboardList,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { api } from '@/lib/api';
@@ -85,6 +87,8 @@ export function Sidebar() {
       group: 'Fleet',
       items: [
         { label: 'Trucks', href: '/trucks', icon: Truck },
+        { label: 'Inspections', href: '/inspections', icon: ClipboardCheck },
+        { label: 'Checklist Template', href: '/inspections/checklist', icon: ClipboardList },
         { label: 'Drivers', href: '/drivers', icon: Users },
       ],
     },
@@ -151,9 +155,13 @@ export function Sidebar() {
           // If driver, only show operations
           if (isDriver && group.group !== 'Operations') return null;
           if (isSupervisor && group.group !== 'Fleet') return null;
-          const items = isSupervisor
-            ? group.items.filter((item) => item.href === '/trucks' || item.href === '/drivers')
-            : group.items;
+          const items = group.items.filter((item) => {
+            if (item.href === '/inspections/checklist') return user?.role === 'owner';
+            if (isSupervisor) {
+              return item.href === '/trucks' || item.href === '/drivers' || item.href === '/inspections';
+            }
+            return true;
+          });
           if (items.length === 0) return null;
 
           return (

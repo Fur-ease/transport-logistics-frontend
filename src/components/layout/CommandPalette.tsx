@@ -13,6 +13,7 @@ import {
   Settings,
   PlusCircle,
   Search,
+  ClipboardCheck,
 } from 'lucide-react';
 import { Dialog, DialogContent } from '@/components/ui/Dialog';
 
@@ -74,6 +75,13 @@ export function CommandPalette() {
               >
                 <Truck className="h-4 w-4 text-primary" />
                 <span>Fleet Trucks</span>
+              </Command.Item>
+              <Command.Item
+                onSelect={() => runCommand(() => router.push('/inspections'))}
+                className="flex items-center gap-2 px-2 py-2 text-sm rounded-lg hover:bg-muted cursor-pointer text-foreground"
+              >
+                <ClipboardCheck className="h-4 w-4 text-primary" />
+                <span>Truck Inspections</span>
               </Command.Item>
               <Command.Item
                 onSelect={() => runCommand(() => router.push('/drivers'))}
