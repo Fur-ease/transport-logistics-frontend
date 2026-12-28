@@ -77,6 +77,8 @@ export default function LoginPage() {
         router.push('/super-admin');
       } else if (response.user.role === 'driver') {
         router.push('/driver');
+      } else if (response.user.role === 'supervisor') {
+        router.push('/trucks');
       } else {
         router.push('/');
       }

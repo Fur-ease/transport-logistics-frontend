@@ -40,7 +40,7 @@ interface NavGroup {
 export function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
-  const { user, isDriver } = useAuth();
+  const { user, isDriver, isSupervisor } = useAuth();
   const { data: driverAlerts } = useQuery<{
     license_expired_count: number;
     license_expiring_soon_count: number;
@@ -78,7 +78,7 @@ export function Sidebar() {
       items: [
         { label: 'Dashboard', href: '/', icon: LayoutDashboard },
         { label: 'Trips & Dispatch', href: '/trips', icon: MapPin },
-        { label: 'Missing Entries', href: '/operations/missing-entries', icon: ShieldAlert },
+        { label: 'Pending Documents', href: '/operations/missing-entries', icon: ShieldAlert },
       ],
     },
     {
@@ -117,7 +117,7 @@ export function Sidebar() {
       {/* Brand Header */}
       <div className="flex h-16 items-center justify-between px-4 border-b border-border/80">
         {!collapsed ? (
-          <Link href="/" className="flex items-center gap-2.5">
+          <Link href={isSupervisor ? '/trucks' : '/'} className="flex items-center gap-2.5">
             <div className="h-9 w-9 rounded-xl bg-primary flex items-center justify-center text-white shadow-sm font-bold text-base">
               H
             </div>
@@ -129,7 +129,7 @@ export function Sidebar() {
             </div>
           </Link>
         ) : (
-          <Link href="/" className="mx-auto">
+          <Link href={isSupervisor ? '/trucks' : '/'} className="mx-auto">
             <div className="h-9 w-9 rounded-xl bg-primary flex items-center justify-center text-white shadow-sm font-bold text-base">
               H
             </div>
@@ -150,6 +150,11 @@ export function Sidebar() {
         {navGroups.map((group) => {
           // If driver, only show operations
           if (isDriver && group.group !== 'Operations') return null;
+          if (isSupervisor && group.group !== 'Fleet') return null;
+          const items = isSupervisor
+            ? group.items.filter((item) => item.href === '/trucks' || item.href === '/drivers')
+            : group.items;
+          if (items.length === 0) return null;
 
           return (
             <div key={group.group} className="space-y-1">
@@ -158,7 +163,7 @@ export function Sidebar() {
                   {group.group}
                 </p>
               )}
-              {group.items.map((item) => {
+              {items.map((item) => {
                 const Icon = item.icon;
                 const isActive = pathname === item.href;
                 const driversExpired = item.href === '/drivers' && (licenseExpiredCount > 0 || driverPortPassAlertCount > 0);

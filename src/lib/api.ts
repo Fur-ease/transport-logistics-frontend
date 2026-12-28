@@ -64,9 +64,12 @@ export async function openProtectedFile(path?: string | null): Promise<void> {
   }
 }
 
-export async function openProtectedApiPdf(endpoint: string, filename?: string): Promise<void> {
+export async function fetchProtectedApiBlob(
+  endpoint: string,
+  accept: string = 'application/pdf'
+): Promise<Blob> {
   const token = getAuthToken();
-  const headers: HeadersInit = { Accept: 'application/pdf' };
+  const headers: HeadersInit = { Accept: accept };
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
   if (typeof window !== 'undefined') {
@@ -79,10 +82,14 @@ export async function openProtectedApiPdf(endpoint: string, filename?: string): 
   const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
   const response = await fetch(url, { headers, credentials: 'include' });
   if (!response.ok) {
-    throw new ApiError(`Failed to generate PDF (${response.status})`, response.status);
+    throw new ApiError(`Failed to generate document (${response.status})`, response.status);
   }
 
-  const blob = await response.blob();
+  return response.blob();
+}
+
+export async function openProtectedApiPdf(endpoint: string, filename?: string): Promise<void> {
+  const blob = await fetchProtectedApiBlob(endpoint);
   const objectUrl = URL.createObjectURL(blob);
 
   if (filename) {

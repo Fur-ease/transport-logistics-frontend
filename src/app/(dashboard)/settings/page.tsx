@@ -46,7 +46,7 @@ const userSchema = z.object({
   name: z.string().min(2, 'Name required'),
   email: z.string().email('Valid email required'),
   phone: z.string().optional(),
-  role: z.enum(['owner', 'manager', 'accountant', 'driver']),
+  role: z.enum(['owner', 'manager', 'accountant', 'driver', 'supervisor']),
   password: z.string().min(6, 'Password must be at least 6 characters'),
 });
 
@@ -66,7 +66,7 @@ export default function SettingsPage() {
     name: '',
     email: '',
     phone: '',
-    role: 'driver' as 'owner' | 'manager' | 'accountant' | 'driver',
+    role: 'driver' as 'owner' | 'manager' | 'accountant' | 'driver' | 'supervisor',
     password: '',
   });
   const [deletingUser, setDeletingUser] = useState<User | null>(null);
@@ -612,7 +612,7 @@ export default function SettingsPage() {
                                   name: m.name,
                                   email: m.email,
                                   phone: m.phone || '',
-                                  role: (m.role === 'super_admin' ? 'owner' : m.role) as 'owner' | 'manager' | 'accountant' | 'driver',
+                                  role: (m.role === 'super_admin' ? 'owner' : m.role) as 'owner' | 'manager' | 'accountant' | 'driver' | 'supervisor',
                                   password: '',
                                 });
                               }}
@@ -680,7 +680,7 @@ export default function SettingsPage() {
                                     name: m.name,
                                     email: m.email,
                                     phone: m.phone || '',
-                                    role: (m.role === 'super_admin' ? 'owner' : m.role) as 'owner' | 'manager' | 'accountant' | 'driver',
+                                    role: (m.role === 'super_admin' ? 'owner' : m.role) as 'owner' | 'manager' | 'accountant' | 'driver' | 'supervisor',
                                     password: '',
                                   });
                                 }}
@@ -1064,6 +1064,7 @@ export default function SettingsPage() {
                 <option value="owner">Owner (Full administrative control)</option>
                 <option value="manager">Manager (Fleet, dispatches &amp; drivers)</option>
                 <option value="accountant">Accountant (Invoices, billing &amp; advances)</option>
+                <option value="supervisor">Supervisor (Unit inspections &amp; defect reporting)</option>
                 <option value="driver">Driver (Mobile camera expense submission)</option>
               </select>
             </div>
@@ -1164,7 +1165,7 @@ export default function SettingsPage() {
                 onChange={(e) =>
                   setEditUserForm({
                     ...editUserForm,
-                    role: e.target.value as 'owner' | 'manager' | 'accountant' | 'driver',
+                    role: e.target.value as 'owner' | 'manager' | 'accountant' | 'driver' | 'supervisor',
                   })
                 }
                 className="w-full h-10 px-3 rounded-lg border border-input bg-card text-sm text-foreground shadow-sm focus:outline-none focus:ring-1 focus:ring-primary"
@@ -1172,6 +1173,7 @@ export default function SettingsPage() {
                 <option value="owner">Owner (Full administrative control)</option>
                 <option value="manager">Manager (Fleet, dispatches &amp; drivers)</option>
                 <option value="accountant">Accountant (Invoices, billing &amp; advances)</option>
+                <option value="supervisor">Supervisor (Unit inspections &amp; defect reporting)</option>
                 <option value="driver">Driver (Mobile camera expense submission)</option>
               </select>
             </div>

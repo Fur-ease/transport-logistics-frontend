@@ -19,6 +19,7 @@ interface AuthContextType {
   isManager: boolean;
   isAccountant: boolean;
   isDriver: boolean;
+  isSupervisor: boolean;
   impersonatedOrg: ImpersonatedOrg | null;
   enterOrganization: (org: ImpersonatedOrg) => void;
   exitOrganization: () => void;
@@ -34,6 +35,7 @@ const AuthContext = createContext<AuthContextType>({
   isManager: false,
   isAccountant: false,
   isDriver: false,
+  isSupervisor: false,
   impersonatedOrg: null,
   enterOrganization: () => {},
   exitOrganization: () => {},
@@ -118,6 +120,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isManager = user?.role === 'manager';
   const isAccountant = user?.role === 'accountant';
   const isDriver = user?.role === 'driver';
+  const isSupervisor = user?.role === 'supervisor';
 
   return (
     <AuthContext.Provider
@@ -131,6 +134,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isManager,
         isAccountant,
         isDriver,
+        isSupervisor,
         impersonatedOrg,
         enterOrganization,
         exitOrganization,

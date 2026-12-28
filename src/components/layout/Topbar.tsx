@@ -43,7 +43,7 @@ import { cn } from '@/lib/utils';
 
 export function Topbar() {
   const { theme, setTheme } = useTheme();
-  const { user, logout, isDriver } = useAuth();
+  const { user, logout, isDriver, isSupervisor } = useAuth();
   const pathname = usePathname();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
@@ -59,7 +59,7 @@ export function Topbar() {
       items: [
         { label: 'Dashboard', href: '/', icon: LayoutDashboard },
         { label: 'Trips & Dispatch', href: '/trips', icon: MapPin },
-        { label: 'Missing Entries', href: '/operations/missing-entries', icon: ShieldAlert },
+        { label: 'Pending Documents', href: '/operations/missing-entries', icon: ShieldAlert },
       ],
     },
     {
@@ -164,11 +164,15 @@ export function Topbar() {
                   </p>
                 </div>
               </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => (window.location.href = '/settings')}>
-                <UserIcon className="mr-2 h-4 w-4" />
-                <span>Settings & Profile</span>
-              </DropdownMenuItem>
+              {!isSupervisor && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => (window.location.href = '/settings')}>
+                    <UserIcon className="mr-2 h-4 w-4" />
+                    <span>Settings & Profile</span>
+                  </DropdownMenuItem>
+                </>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onClick={() => logout()}
@@ -187,7 +191,7 @@ export function Topbar() {
         <SheetContent side="left" className="w-[280px] sm:w-[320px] p-0 flex flex-col">
           <div className="flex h-16 items-center px-5 border-b border-border/80">
             <Link
-              href="/"
+              href={isSupervisor ? '/trucks' : '/'}
               onClick={() => setMobileNavOpen(false)}
               className="flex items-center gap-2.5"
             >
@@ -205,12 +209,17 @@ export function Topbar() {
           <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
             {navGroups.map((group) => {
               if (isDriver && group.group !== 'Operations') return null;
+              if (isSupervisor && group.group !== 'Fleet') return null;
+              const items = isSupervisor
+                ? group.items.filter((item) => item.href === '/trucks' || item.href === '/drivers')
+                : group.items;
+              if (items.length === 0) return null;
               return (
                 <div key={group.group} className="space-y-1">
                   <p className="px-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">
                     {group.group}
                   </p>
-                  {group.items.map((item) => {
+                  {items.map((item) => {
                     const Icon = item.icon;
                     const isActive = pathname === item.href;
                     return (

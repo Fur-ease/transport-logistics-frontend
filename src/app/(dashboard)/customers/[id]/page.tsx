@@ -21,7 +21,9 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/Dialog';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { api } from '@/lib/api';
+import { openPaymentFollowUpEmail } from '@/lib/customerEmail';
 import { syncFinancialState } from '@/lib/liveSync';
+import { useAuth } from '@/components/providers/AuthProvider';
 import { formatDate, formatKES } from '@/lib/formatters';
 import { Customer, Invoice, Trip } from '@/types';
 
@@ -37,6 +39,7 @@ export default function CustomerDetailPage() {
   const params = useParams();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   const id = params.id as string;
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -102,6 +105,19 @@ export default function CustomerDetailPage() {
     setEditOpen(true);
   };
 
+  const handlePaymentFollowUp = async () => {
+    if (!customer) return;
+    try {
+      await openPaymentFollowUpEmail(
+        { id: customer.id, name: customer.name, email: customer.email, balance_owed: totals.balance },
+        user?.organization?.name
+      );
+      toast.success('Account statement downloaded — attach it to the payment follow-up draft.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to prepare payment follow-up email');
+    }
+  };
+
   if (isLoading || !customer) {
     return (
       <div className="space-y-4">
@@ -146,7 +162,7 @@ export default function CustomerDetailPage() {
           <p className="text-sm font-semibold text-foreground mt-1">{invoices.length} invoices · {trips.length} trips</p>
           <div className="mt-2 flex flex-wrap gap-2 text-xs">
             {customer.phone && <a href={`tel:${customer.phone}`} className="inline-flex items-center gap-1 text-primary hover:underline"><Phone className="h-3 w-3" />Call</a>}
-            {customer.email && <a href={`mailto:${customer.email}`} className="inline-flex items-center gap-1 text-primary hover:underline"><Mail className="h-3 w-3" />Email</a>}
+            {customer.email && <button type="button" onClick={() => void handlePaymentFollowUp()} className="inline-flex items-center gap-1 text-primary hover:underline"><Mail className="h-3 w-3" />Email Payment Follow-Up</button>}
           </div>
         </Card>
       </div>

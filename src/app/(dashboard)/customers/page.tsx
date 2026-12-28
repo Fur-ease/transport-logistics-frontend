@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/DropdownMenu';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { api } from '@/lib/api';
+import { openPaymentFollowUpEmail } from '@/lib/customerEmail';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { formatKES } from '@/lib/formatters';
 import { Customer } from '@/types';
@@ -35,7 +36,7 @@ type CustomerFormData = z.infer<typeof customerSchema>;
 
 export default function CustomersPage() {
   const queryClient = useQueryClient();
-  const { isOwner, isManager, isAccountant } = useAuth();
+  const { user, isOwner, isManager, isAccountant } = useAuth();
   const canManageCustomers = isOwner || isManager || isAccountant;
   const [search, setSearch] = useState('');
   const [hasBalance, setHasBalance] = useState('');
@@ -115,6 +116,15 @@ export default function CustomersPage() {
     if (!value) { toast.error(`No ${label.toLowerCase()} to copy`); return; }
     try { await navigator.clipboard.writeText(value); toast.success(`${label} copied`); }
     catch { toast.error(`Failed to copy ${label.toLowerCase()}`); }
+  };
+
+  const handlePaymentFollowUp = async (cust: Customer) => {
+    try {
+      await openPaymentFollowUpEmail(cust, user?.organization?.name);
+      toast.success('Account statement downloaded — attach it to the payment follow-up draft.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to prepare payment follow-up email');
+    }
   };
 
   return (
@@ -211,7 +221,7 @@ export default function CustomersPage() {
                       <DropdownMenuItem asChild><Link href={`/invoices?customer_id=${cust.id}`}><FileText className="mr-2 h-4 w-4" />View invoices</Link></DropdownMenuItem>
                       <DropdownMenuItem onClick={() => copyText('Phone number', cust.phone)}><Copy className="mr-2 h-4 w-4" />Copy phone</DropdownMenuItem>
                       {cust.phone && <DropdownMenuItem asChild><a href={`tel:${cust.phone}`}><Phone className="mr-2 h-4 w-4" />Call</a></DropdownMenuItem>}
-                      {cust.email && <DropdownMenuItem asChild><a href={`mailto:${cust.email}`}><Mail className="mr-2 h-4 w-4" />Email</a></DropdownMenuItem>}
+                      {cust.email && <DropdownMenuItem onSelect={(e) => { e.preventDefault(); void handlePaymentFollowUp(cust); }}><Mail className="mr-2 h-4 w-4" />Email Payment Follow-Up</DropdownMenuItem>}
                       {isOwner && (
                         <>
                           <DropdownMenuSeparator />
@@ -282,7 +292,7 @@ export default function CustomersPage() {
                           <DropdownMenuItem asChild><Link href={`/invoices?customer_id=${cust.id}`}><FileText className="mr-2 h-4 w-4" />View invoices</Link></DropdownMenuItem>
                           <DropdownMenuItem onClick={() => copyText('Phone number', cust.phone)}><Copy className="mr-2 h-4 w-4" />Copy phone</DropdownMenuItem>
                           {cust.phone && <DropdownMenuItem asChild><a href={`tel:${cust.phone}`}><Phone className="mr-2 h-4 w-4" />Call</a></DropdownMenuItem>}
-                          {cust.email && <DropdownMenuItem asChild><a href={`mailto:${cust.email}`}><Mail className="mr-2 h-4 w-4" />Email</a></DropdownMenuItem>}
+                          {cust.email && <DropdownMenuItem onSelect={(e) => { e.preventDefault(); void handlePaymentFollowUp(cust); }}><Mail className="mr-2 h-4 w-4" />Email Payment Follow-Up</DropdownMenuItem>}
                           {isOwner && (
                             <>
                               <DropdownMenuSeparator />

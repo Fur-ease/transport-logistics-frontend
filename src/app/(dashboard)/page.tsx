@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import {
   Truck,
@@ -47,6 +48,8 @@ function toIsoDate(d: Date) {
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const router = useRouter();
+  const isSupervisor = user?.role === 'supervisor';
   const today = useMemo(() => new Date(), []);
   const [preset, setPreset] = useState<'30' | '90' | 'this_month' | 'custom'>('30');
   const [fromDate, setFromDate] = useState(() => {
@@ -75,12 +78,19 @@ export default function DashboardPage() {
     }
   }, [preset]);
 
+  useEffect(() => {
+    if (isSupervisor) {
+      router.replace('/trucks');
+    }
+  }, [isSupervisor, router]);
+
   const { data: missingResponse } = useQuery<{
     summary: { total_open: number; data_completeness_pct: number };
   }>({
     queryKey: ['missing-entries-summary'],
     queryFn: () => api.get('/missing-entries?per_page=1'),
     placeholderData: (prev) => prev,
+    enabled: !isSupervisor,
   });
   const missingSummary = missingResponse?.summary;
 
@@ -90,6 +100,7 @@ export default function DashboardPage() {
     refetchInterval: LIVE_REFETCH_MS,
     placeholderData: (prev) => prev,
     retry: 1,
+    enabled: !isSupervisor,
   });
 
   const truckRows = stats?.trips_per_truck?.trucks || [];
