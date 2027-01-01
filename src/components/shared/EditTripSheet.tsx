@@ -401,7 +401,7 @@ export function EditTripSheet({
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-foreground">Agreed Rate (KES) *</label>
+                  <label className="text-xs font-semibold text-foreground">Agreed Rate (KES, VAT Incl.) *</label>
                   {isRateLocked && (
                     <span className="text-[10px] text-muted-foreground flex items-center gap-1 font-mono">
                       <Lock className="h-3 w-3" /> Locked

@@ -1145,7 +1145,7 @@ export default function TripsPage() {
               </div>
               <div>
                 <label className="text-xs font-semibold text-foreground block mb-1">
-                  Agreed Rate (KES Revenue, Excl. VAT)
+                  Agreed Rate (KES, VAT Incl.)
                 </label>
                 <Input type="number" step="1000" {...register('agreed_rate', { valueAsNumber: true })} />
                 {errors.agreed_rate && (
@@ -1154,19 +1154,22 @@ export default function TripsPage() {
               </div>
             </div>
 
-            {Number(watchedRate) > 0 && (
-              <div className="rounded-lg border border-border bg-secondary/40 px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
-                <span className="text-muted-foreground">
-                  Invoice Preview ({watchedTripType === 'local' ? 'Local 16% VAT' : 'Transit 0% Tax'}):
-                </span>
-                <span className="font-mono font-semibold text-foreground">
-                  Subtotal {formatKES(Number(watchedRate))} + VAT {formatKES(watchedTripType === 'local' ? Number(watchedRate) * 0.16 : 0)} ={' '}
-                  <strong className="text-primary">
-                    {formatKES(watchedTripType === 'local' ? Number(watchedRate) * 1.16 : Number(watchedRate))}
-                  </strong>
-                </span>
-              </div>
-            )}
+            {Number(watchedRate) > 0 && (() => {
+              const total = Number(watchedRate);
+              const subtotal = watchedTripType === 'local' ? Math.round((total / 1.16) * 100) / 100 : total;
+              const vat = watchedTripType === 'local' ? Math.round((total - subtotal) * 100) / 100 : 0;
+              return (
+                <div className="rounded-lg border border-border bg-secondary/40 px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-muted-foreground">
+                    Invoice Preview ({watchedTripType === 'local' ? 'Local · 16% VAT Incl.' : 'Transit · 0% Tax'}):
+                  </span>
+                  <span className="font-mono font-semibold text-foreground">
+                    Excl. VAT {formatKES(subtotal)} + VAT {formatKES(vat)} ={' '}
+                    <strong className="text-primary">{formatKES(total)}</strong>
+                  </span>
+                </div>
+              );
+            })()}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {selectedTruck?.has_odometer !== false && (
