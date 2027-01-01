@@ -58,7 +58,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { api } from '@/lib/api';
 import { syncFinancialState } from '@/lib/liveSync';
 import { buildTruckOptions } from '@/lib/truckAvailability';
-import { formatDate } from '@/lib/formatters';
+import { formatDate, formatKES } from '@/lib/formatters';
 import { validateIso6346, normalizeContainerNumber } from '@/lib/iso6346';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { Trip, Truck as TruckType, Driver, Customer, StagedUploadResponse, TripDocumentFile } from '@/types';
@@ -73,6 +73,7 @@ const tripSchema = z.object({
   cargo_description: z.string().min(3, 'Cargo description required'),
   cargo_weight_tons: z.number().min(0.1, 'Valid cargo weight required'),
   agreed_rate: z.number().min(1, 'Agreed revenue rate required in KES'),
+  trip_type: z.enum(['local', 'transit']),
   start_date: z.string().min(1, 'Start date required'),
   end_date: z.string().optional(),
   start_odometer: z.number().min(0, 'Starting odometer required').optional().nullable(),
@@ -206,6 +207,9 @@ export default function TripsPage() {
     formState: { errors },
   } = useForm<TripFormData>({
     resolver: zodResolver(tripSchema),
+    defaultValues: {
+      trip_type: 'local',
+    },
   });
 
   // Watch selected truck/driver for availability (no auto-prefill of trip fields)
@@ -213,6 +217,8 @@ export default function TripsPage() {
   const selectedDriverId = watch('driver_id');
   const tripStartDate = watch('start_date');
   const tripEndDate = watch('end_date');
+  const watchedRate = watch('agreed_rate');
+  const watchedTripType = watch('trip_type') ?? 'local';
   const selectedTruck = trucksData?.data?.find((t) => t.id === Number(selectedTruckId));
   const truckOptions = buildTruckOptions(
     trucksData?.data ?? [],
@@ -685,6 +691,13 @@ export default function TripsPage() {
                         v{trip.version}
                       </span>
                     )}
+                    <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${
+                      trip.trip_type === 'transit'
+                        ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20'
+                        : 'bg-blue-500/10 text-blue-700 border-blue-500/20'
+                    }`}>
+                      {trip.trip_type === 'transit' ? 'Transit (0%)' : 'Local (16% VAT)'}
+                    </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <StatusBadge status={trip.status} />
@@ -809,9 +822,16 @@ export default function TripsPage() {
                 {trips.map((trip) => (
                   <tr key={trip.id} className="hover:bg-muted/40 transition-colors">
                     <td className="py-3.5 px-4 font-mono font-bold text-primary">
-                      <Link href={`/trips/${trip.id}`} className="hover:underline uppercase">
+                      <Link href={`/trips/${trip.id}`} className="hover:underline uppercase block">
                         {trip.reference}
                       </Link>
+                      <span className={`inline-block mt-1 text-[10px] font-sans font-semibold px-1.5 py-0.5 rounded border ${
+                        trip.trip_type === 'transit'
+                          ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20'
+                          : 'bg-blue-500/10 text-blue-700 border-blue-500/20'
+                      }`}>
+                        {trip.trip_type === 'transit' ? 'Transit (0%)' : 'Local (16% VAT)'}
+                      </span>
                     </td>
                     <td className="py-3.5 px-4">
                       <p className="font-semibold text-foreground">{trip.origin?.toUpperCase()} → {trip.destination?.toUpperCase()}</p>
@@ -1106,17 +1126,49 @@ export default function TripsPage() {
               </div>
             </div>
 
-            {/* Agreed Rate (Revenue) & Start Odometer */}
+            {/* Trip Type (Tax Regime), Agreed Rate (Revenue) & Start Odometer */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold text-foreground block mb-1">
-                  Agreed Rate (KES Revenue)
+                  Trip Type (Invoice Tax) *
+                </label>
+                <select
+                  {...register('trip_type')}
+                  className="w-full h-10 px-3 rounded-lg border border-input bg-card text-sm text-foreground shadow-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                >
+                  <option value="local">Local (16% VAT)</option>
+                  <option value="transit">Transit (0% Tax Exempt)</option>
+                </select>
+                {errors.trip_type && (
+                  <p className="text-[11px] text-destructive mt-1">{errors.trip_type.message}</p>
+                )}
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-foreground block mb-1">
+                  Agreed Rate (KES Revenue, Excl. VAT)
                 </label>
                 <Input type="number" step="1000" {...register('agreed_rate', { valueAsNumber: true })} />
                 {errors.agreed_rate && (
                   <p className="text-[11px] text-destructive mt-1">{errors.agreed_rate.message}</p>
                 )}
               </div>
+            </div>
+
+            {Number(watchedRate) > 0 && (
+              <div className="rounded-lg border border-border bg-secondary/40 px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
+                <span className="text-muted-foreground">
+                  Invoice Preview ({watchedTripType === 'local' ? 'Local 16% VAT' : 'Transit 0% Tax'}):
+                </span>
+                <span className="font-mono font-semibold text-foreground">
+                  Subtotal {formatKES(Number(watchedRate))} + VAT {formatKES(watchedTripType === 'local' ? Number(watchedRate) * 0.16 : 0)} ={' '}
+                  <strong className="text-primary">
+                    {formatKES(watchedTripType === 'local' ? Number(watchedRate) * 1.16 : Number(watchedRate))}
+                  </strong>
+                </span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {selectedTruck?.has_odometer !== false && (
                 <div>
                   <label className="text-xs font-semibold text-foreground block mb-1">

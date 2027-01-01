@@ -30,6 +30,7 @@ const tripEditSchema = z.object({
   cargo_description: z.string().min(2, 'Cargo description required'),
   cargo_weight_tons: z.number().min(0.1, 'Weight must be > 0'),
   agreed_rate: z.number().min(0, 'Rate must be >= 0'),
+  trip_type: z.enum(['local', 'transit']),
   start_date: z.string().min(1, 'Start date required'),
   end_date: z.string().optional().nullable(),
   start_odometer: z.number().min(0, 'Start odometer must be >= 0').optional().nullable(),
@@ -94,6 +95,7 @@ export function EditTripSheet({
       cargo_description: trip.cargo_description,
       cargo_weight_tons: Number(trip.cargo_weight_tons),
       agreed_rate: Number(trip.agreed_rate),
+      trip_type: trip.trip_type ?? 'local',
       start_date: trip.start_date?.slice(0, 10) || '',
       end_date: trip.end_date?.slice(0, 10) || '',
       start_odometer: trip.start_odometer,
@@ -362,8 +364,8 @@ export function EditTripSheet({
               </div>
             </div>
 
-            {/* Customer & Agreed Rate */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Customer, Trip Type & Agreed Rate */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="text-xs font-semibold text-foreground block mb-1">Customer *</label>
                 <select
@@ -375,6 +377,25 @@ export function EditTripSheet({
                       {c.name}
                     </option>
                   ))}
+                </select>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-semibold text-foreground">Trip Type (Tax) *</label>
+                  {isRateLocked && (
+                    <span className="text-[10px] text-muted-foreground flex items-center gap-1 font-mono">
+                      <Lock className="h-3 w-3" /> Locked
+                    </span>
+                  )}
+                </div>
+                <select
+                  disabled={isRateLocked}
+                  className={`w-full h-10 px-3 text-sm rounded-lg border border-input bg-card text-foreground ${isRateLocked ? 'bg-muted cursor-not-allowed' : ''}`}
+                  {...register('trip_type')}
+                >
+                  <option value="local">Local (16% VAT)</option>
+                  <option value="transit">Transit (0% Tax)</option>
                 </select>
               </div>
 

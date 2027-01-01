@@ -359,8 +359,22 @@ export default function InvoicesPage() {
                     </td>
                     <td className="py-3.5 px-4 font-mono text-xs">
                       {inv.trip ? <Link href={`/trips/${inv.trip.id}`} className="hover:underline text-foreground">{inv.trip.reference}</Link> : '—'}
+                      <span className={`block w-fit mt-1 text-[10px] font-sans font-semibold px-1.5 py-0.5 rounded border ${
+                        (inv.trip_type ?? inv.trip?.trip_type) === 'local'
+                          ? 'bg-blue-500/10 text-blue-700 border-blue-500/20'
+                          : 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20'
+                      }`}>
+                        {(inv.trip_type ?? inv.trip?.trip_type) === 'local' ? 'Local · 16% VAT' : 'Transit · 0% Tax'}
+                      </span>
                     </td>
-                    <td className="py-3.5 px-4 text-right"><MoneyText amount={inv.amount} size="base" /></td>
+                    <td className="py-3.5 px-4 text-right">
+                      <MoneyText amount={inv.amount} size="base" />
+                      {(inv.tax_amount ?? 0) > 0 && (
+                        <span className="block text-[10px] text-muted-foreground font-mono">
+                          Incl. {inv.tax_rate ?? 16}% VAT ({formatKES(inv.tax_amount ?? 0)})
+                        </span>
+                      )}
+                    </td>
                     <td className="py-3.5 px-4 text-right"><span className="font-mono text-xs tabular-nums text-success font-medium">{formatKES(inv.total_paid)}</span></td>
                     <td className="py-3.5 px-4 text-right"><MoneyText amount={inv.balance_due} variant={inv.balance_due > 0 ? 'negative' : 'muted'} size="base" /></td>
                     <td className="py-3.5 px-4 text-xs"><span className={isOverdue ? 'font-bold text-destructive' : 'text-muted-foreground'}>{formatDate(inv.due_date)}</span></td>
@@ -489,7 +503,15 @@ export default function InvoicesPage() {
           {detailsModalInvoice && (
             <div className="space-y-5 py-2 text-xs">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 rounded-lg bg-secondary/60 border border-border">
-                <div><span className="text-muted-foreground block text-[11px]">Invoice Total</span><span className="font-mono font-bold text-sm text-foreground">{formatKES(detailsModalInvoice.amount)}</span></div>
+                <div>
+                  <span className="text-muted-foreground block text-[11px]">Invoice Total</span>
+                  <span className="font-mono font-bold text-sm text-foreground">{formatKES(detailsModalInvoice.amount)}</span>
+                  <span className="block text-[10px] text-muted-foreground mt-0.5">
+                    {(detailsModalInvoice.tax_rate ?? 0) > 0
+                      ? `Sub: ${formatKES(detailsModalInvoice.subtotal ?? detailsModalInvoice.amount)} + ${detailsModalInvoice.tax_rate}% VAT: ${formatKES(detailsModalInvoice.tax_amount ?? 0)}`
+                      : 'Transit (0% Tax)'}
+                  </span>
+                </div>
                 <div><span className="text-muted-foreground block text-[11px]">Valid Paid</span><span className="font-mono font-bold text-sm text-success">{formatKES(detailsModalInvoice.total_paid)}</span></div>
                 <div><span className="text-muted-foreground block text-[11px]">Credit Notes</span><span className="font-mono font-bold text-sm text-foreground">{formatKES(detailsModalInvoice.total_credited ?? 0)}</span></div>
                 <div><span className="text-muted-foreground block text-[11px]">Balance Due</span><span className="font-mono font-bold text-sm text-destructive">{formatKES(detailsModalInvoice.balance_due)}</span></div>

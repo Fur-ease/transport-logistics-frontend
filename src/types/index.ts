@@ -179,6 +179,8 @@ export interface Customer {
 
 export type TripStatus = 'planned' | 'in_transit' | 'delivered' | 'invoiced' | 'paid' | 'delivered_and_cleared' | 'cancelled';
 
+export type TripTaxType = 'local' | 'transit';
+
 export interface Trip {
   id: number;
   organization_id: number;
@@ -196,6 +198,8 @@ export interface Trip {
   cargo_description: string;
   cargo_weight_tons: number;
   agreed_rate: number;
+  trip_type?: TripTaxType;
+  tax_rate?: number;
   credit_note_amount?: number;
   net_revenue?: number;
   start_date: string;
@@ -313,6 +317,10 @@ export interface CreditNote {
   organization_id: number;
   invoice_id: number;
   number: string;
+  trip_type?: TripTaxType;
+  subtotal?: number;
+  tax_rate?: number;
+  tax_amount?: number;
   amount: number;
   reason: string;
   issued_by?: number;
@@ -330,6 +338,10 @@ export interface Invoice {
   trip_reference?: string;
   trip?: Trip;
   number: string;
+  trip_type?: TripTaxType;
+  subtotal?: number;
+  tax_rate?: number;
+  tax_amount?: number;
   amount: number;
   total_paid: number;
   total_credited?: number;
